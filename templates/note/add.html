@@ -1,0 +1,276 @@
+{% extends "base.html" %}
+
+{% block title %}创建笔记 - {{ super() }}{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}">首页</a></li>
+            <li class="breadcrumb-item"><a href="{{ url_for('note.index') }}">学习笔记</a></li>
+            <li class="breadcrumb-item active">创建笔记</li>
+        </ol>
+    </nav>
+    
+    <div class="row">
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-header">
+                    <h4><i class="bi bi-plus-circle"></i> 创建新笔记</h4>
+                </div>
+                <div class="card-body">
+                    <form method="POST" action="{{ url_for('note.add') }}">
+                        {{ form.hidden_tag() }}
+                        
+                        <!-- 关联视频选择 -->
+                        {% if video_id %}
+                        <div class="alert alert-info">
+                            <i class="bi bi-link-45deg"></i> 正在为视频创建笔记
+                        </div>
+                        <input type="hidden" name="video_id" value="{{ video_id }}">
+                        {% else %}
+                        <div class="mb-3">
+                            <label for="video_id" class="form-label">关联视频(可选)</label>
+                            <select name="video_id" id="video_id" class="form-select">
+                                <option value="">不关联视频</option>
+                                {% for video in videos %}
+                                <option value="{{ video.id }}">{{ video.title }} - {{ video.platform }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        {% endif %}
+                        
+                        <div class="mb-3">
+                            {{ form.title.label(class="form-label") }}
+                            {{ form.title(class="form-control", placeholder="输入笔记标题") }}
+                            {% if form.title.errors %}
+                            <div class="text-danger">
+                                {% for error in form.title.errors %}
+                                <small>{{ error }}</small>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+                        </div>
+                        
+                        <div class="mb-3">
+                            {{ form.content.label(class="form-label") }}
+                            {{ form.content(class="form-control", rows="15", id="noteContent", placeholder="支持Markdown格式\n\n例如:\n# 一级标题\n## 二级标题\n**粗体** *斜体*\n- 列表项\n```python\n代码块\n```") }}
+                            {% if form.content.errors %}
+                            <div class="text-danger">
+                                {% for error in form.content.errors %}
+                                <small>{{ error }}</small>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+                            
+                            <!-- AI辅助工具栏 -->
+                            <div class="btn-toolbar mt-2" role="toolbar">
+                                <div class="btn-group btn-group-sm me-2" role="group">
+                                    <button type="button" class="btn btn-outline-primary" onclick="aiAssist('summarize')" title="AI生成摘要">
+                                        <i class="bi bi-file-text"></i> 摘要
+                                    </button>
+                                    <button type="button" class="btn btn-outline-primary" onclick="aiAssist('expand')" title="AI扩展内容">
+                                        <i class="bi bi-arrows-expand"></i> 扩展
+                                    </button>
+                                    <button type="button" class="btn btn-outline-primary" onclick="aiAssist('polish')" title="AI优化文字">
+                                        <i class="bi bi-magic"></i> 润色
+                                    </button>
+                                </div>
+                                <div class="btn-group btn-group-sm me-2" role="group">
+                                    <button type="button" class="btn btn-outline-success" onclick="aiAssist('translate')" title="翻译">
+                                        <i class="bi bi-translate"></i> 翻译
+                                    </button>
+                                    <button type="button" class="btn btn-outline-success" onclick="aiAssist('explain')" title="AI解释概念">
+                                        <i class="bi bi-question-circle"></i> 解释
+                                    </button>
+                                </div>
+                                <div class="btn-group btn-group-sm" role="group">
+                                    <button type="button" class="btn btn-outline-warning" onclick="aiAssist('quiz')" title="生成测试题">
+                                        <i class="bi bi-card-checklist"></i> 生成测试
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            {{ form.keywords.label(class="form-label") }}
+                            <div class="input-group">
+                                {{ form.keywords(class="form-control", id="keywords", placeholder="多个关键词用逗号分隔,如:数据库,SQL,索引优化") }}
+                                <button class="btn btn-outline-secondary" type="button" onclick="autoExtractKeywords()">
+                                    <i class="bi bi-stars"></i> AI提取
+                                </button>
+                            </div>
+                            <small class="text-muted">留空可使用AI自动提取关键词</small>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <div class="form-check">
+                                {{ form.is_public(class="form-check-input") }}
+                                {{ form.is_public.label(class="form-check-label") }}
+                            </div>
+                            <small class="text-muted">公开的笔记可以在学习社区中被其他用户看到</small>
+                        </div>
+                        
+                        <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                            <a href="{{ url_for('note.index') }}" class="btn btn-secondary">
+                                <i class="bi bi-x-circle"></i> 取消
+                            </a>
+                            <button type="submit" class="btn btn-success" name="action" value="save">
+                                <i class="bi bi-save"></i> 保存笔记
+                            </button>
+                            <button type="submit" class="btn btn-primary" name="action" value="ai_enhance">
+                                <i class="bi bi-stars"></i> AI增强并保存
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-4">
+            <div class="card mb-3">
+                <div class="card-header">
+                    <h6 class="mb-0"><i class="bi bi-info-circle"></i> Markdown语法</h6>
+                </div>
+                <div class="card-body">
+                    <ul class="small mb-0">
+                        <li><code># 标题</code> - 一级标题</li>
+                        <li><code>## 标题</code> - 二级标题</li>
+                        <li><code>**文字**</code> - 粗体</li>
+                        <li><code>*文字*</code> - 斜体</li>
+                        <li><code>[文字](URL)</code> - 链接</li>
+                        <li><code>- 项目</code> - 无序列表</li>
+                        <li><code>1. 项目</code> - 有序列表</li>
+                        <li><code>`代码`</code> - 行内代码</li>
+                        <li><code>```语言</code> - 代码块</li>
+                    </ul>
+                </div>
+            </div>
+            
+            <div class="card">
+                <div class="card-header">
+                    <h6 class="mb-0"><i class="bi bi-robot"></i> AI增强功能</h6>
+                </div>
+                <div class="card-body">
+                    <p class="small mb-2">AI增强会自动:</p>
+                    <ul class="small mb-2">
+                        <li>生成笔记摘要</li>
+                        <li>提取关键词</li>
+                        <li>优化内容结构</li>
+                    </ul>
+                    
+                    <hr>
+                    
+                    <p class="small mb-2"><strong>AI辅助工具:</strong></p>
+                    <ul class="small mb-0">
+                        <li><strong>摘要</strong> - 提取核心要点</li>
+                        <li><strong>扩展</strong> - 补充详细说明</li>
+                        <li><strong>润色</strong> - 优化表达</li>
+                        <li><strong>翻译</strong> - 中英互译</li>
+                        <li><strong>解释</strong> - 解释专业术语</li>
+                        <li><strong>生成测试</strong> - 创建练习题</li>
+                    </ul>
+                    
+                    <div class="alert alert-warning alert-sm mt-3 mb-0">
+                        <small><i class="bi bi-lightbulb"></i> 选中文本后点击工具按钮,AI会处理选中内容</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// AI辅助功能
+function aiAssist(action) {
+    const textarea = document.getElementById('noteContent');
+    const selectedText = textarea.value.substring(textarea.selectionStart, textarea.selectionEnd);
+    const content = selectedText || textarea.value;
+    
+    if (!content.trim()) {
+        alert('请先输入或选择内容');
+        return;
+    }
+    
+    // 显示加载状态
+    const originalBtn = event.target.closest('button');
+    const originalHTML = originalBtn.innerHTML;
+    originalBtn.disabled = true;
+    originalBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> 处理中...';
+    
+    // 调用AI API
+    fetch('/api/note/ai-assist', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            action: action,
+            content: content
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // 根据不同操作处理结果
+            if (action === 'quiz') {
+                // 测试题以特殊格式添加到内容末尾
+                textarea.value += '\n\n## 📝 AI生成的测试题\n\n' + data.result;
+            } else if (selectedText) {
+                // 替换选中的文本
+                const start = textarea.selectionStart;
+                const end = textarea.selectionEnd;
+                textarea.value = textarea.value.substring(0, start) + data.result + textarea.value.substring(end);
+            } else {
+                // 替换全部内容
+                if (confirm('将使用AI处理结果替换当前内容,确定继续吗?')) {
+                    textarea.value = data.result;
+                }
+            }
+            
+            // 自动调整文本框高度
+            textarea.style.height = 'auto';
+            textarea.style.height = textarea.scrollHeight + 'px';
+        } else {
+            alert('AI处理失败: ' + data.message);
+        }
+    })
+    .catch(error => {
+        alert('请求失败: ' + error);
+    })
+    .finally(() => {
+        // 恢复按钮状态
+        originalBtn.disabled = false;
+        originalBtn.innerHTML = originalHTML;
+    });
+}
+
+// 自动提取关键词
+function autoExtractKeywords() {
+    const content = document.getElementById('noteContent').value;
+    if (!content.trim()) {
+        alert('请先输入内容');
+        return;
+    }
+    
+    fetch('/api/note/extract-keywords', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ content: content })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            document.getElementById('keywords').value = data.keywords;
+        } else {
+            alert('提取失败: ' + data.message);
+        }
+    })
+    .catch(error => {
+        alert('请求失败: ' + error);
+    });
+}
+</script>
+{% endblock %}

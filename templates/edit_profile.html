@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+
+{% block title %}编辑资料 - {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h4><i class="bi bi-pencil"></i> 编辑个人资料</h4>
+            </div>
+            <div class="card-body">
+                <form method="POST" enctype="multipart/form-data">
+                    <!-- 头像预览 -->
+                    <div class="mb-4 text-center">
+                        <label class="form-label d-block">当前头像</label>
+                        <img id="avatar-preview" 
+                             src="{{ current_user.avatar or url_for('static', filename='images/default-avatar.png') }}" 
+                             class="rounded-circle mb-3" 
+                             width="120" height="120" 
+                             alt="头像"
+                             style="object-fit: cover; border: 3px solid #dee2e6;">
+                        <div class="small text-muted">支持 JPG、PNG、GIF 格式,最大 5MB</div>
+                    </div>
+                    
+                    <!-- 头像上传 -->
+                    <div class="mb-3">
+                        <label for="avatar" class="form-label">
+                            <i class="bi bi-image"></i> 更换头像
+                        </label>
+                        <input type="file" class="form-control" id="avatar" name="avatar" 
+                               accept="image/jpeg,image/png,image/gif"
+                               onchange="previewAvatar(this)">
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="nickname" class="form-label">昵称</label>
+                        <input type="text" class="form-control" id="nickname" name="nickname" 
+                               value="{{ current_user.nickname or current_user.username }}">
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="bio" class="form-label">个人简介</label>
+                        <textarea class="form-control" id="bio" name="bio" rows="4">{{ current_user.bio or '' }}</textarea>
+                    </div>
+                    
+                    <div class="d-flex justify-content-between">
+                        <a href="{{ url_for('profile') }}" class="btn btn-secondary">
+                            <i class="bi bi-arrow-left"></i> 返回
+                        </a>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check-circle"></i> 保存
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// 头像预览功能
+function previewAvatar(input) {
+    if (input.files && input.files[0]) {
+        const file = input.files[0];
+        
+        // 检查文件大小 (5MB)
+        if (file.size > 5 * 1024 * 1024) {
+            alert('图片大小不能超过 5MB!');
+            input.value = '';
+            return;
+        }
+        
+        // 检查文件类型
+        if (!file.type.match('image/(jpeg|png|gif)')) {
+            alert('只支持 JPG、PNG、GIF 格式的图片!');
+            input.value = '';
+            return;
+        }
+        
+        // 预览图片
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            document.getElementById('avatar-preview').src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+    }
+}
+</script>
+{% endblock %}

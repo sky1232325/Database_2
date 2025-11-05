@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+
+{% block title %}学习社区 - {{ super() }}{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <h2 class="mb-4"><i class="bi bi-people"></i> 学习社区</h2>
+    
+    <!-- 搜索和筛选 -->
+    <div class="card mb-4">
+        <div class="card-body">
+            <form method="GET" action="{{ url_for('community.index') }}" class="row g-3">
+                <div class="col-md-6">
+                    <input type="text" name="keyword" class="form-control" 
+                           placeholder="搜索笔记或用户..." 
+                           value="{{ request.args.get('keyword', '') }}">
+                </div>
+                <div class="col-md-3">
+                    <select name="type" class="form-select">
+                        <option value="">全部类型</option>
+                        <option value="note" {% if request.args.get('type')=='note' %}selected{% endif %}>笔记</option>
+                        <option value="discussion" {% if request.args.get('type')=='discussion' %}selected{% endif %}>讨论</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="bi bi-search"></i> 搜索
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <!-- 分享的笔记列表 -->
+    <div class="row">
+        {% for note in shared_notes %}
+        <div class="col-md-6 mb-4">
+            <div class="card h-100">
+                <div class="card-header">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <i class="bi bi-person-circle"></i>
+                            <strong>{{ note.username }}</strong>
+                        </div>
+                        <small class="text-muted">{{ note.created_at }}</small>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <h5 class="card-title">
+                        <a href="{{ url_for('community.note_detail', note_id=note.id) }}">
+                            {{ note.title }}
+                        </a>
+                    </h5>
+                    {% if note.summary %}
+                    <p class="card-text text-muted">{{ note.summary[:150] }}...</p>
+                    {% endif %}
+                    
+                    <!-- 关键词标签 -->
+                    {% if note.keywords %}
+                    <div class="mb-2">
+                        {% for keyword in note.keywords.split(',')[:5] %}
+                        <span class="badge bg-secondary">{{ keyword.strip() }}</span>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                    
+                    <!-- 互动统计 -->
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <span class="text-muted me-3">
+                                <i class="bi bi-eye"></i> {{ note.view_count or 0 }}
+                            </span>
+                            <span class="text-muted me-3">
+                                <i class="bi bi-heart"></i> {{ note.like_count or 0 }}
+                            </span>
+                            <span class="text-muted">
+                                <i class="bi bi-chat"></i> {{ note.comment_count or 0 }}
+                            </span>
+                        </div>
+                        <div>
+                            <button class="btn btn-sm btn-outline-danger" 
+                                    onclick="toggleLike({{ note.id }}, this)">
+                                <i class="bi bi-heart"></i> 点赞
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <div class="col-12">
+            <div class="alert alert-info text-center">
+                <i class="bi bi-info-circle"></i> 暂无分享内容,快去创建笔记并设为公开吧!
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    
+    <!-- 分页 -->
+    {% if pagination %}
+    <nav aria-label="页码导航">
+        <ul class="pagination justify-content-center">
+            <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+                <a class="page-link" href="{{ url_for('community.index', page=pagination.prev_num) }}">上一页</a>
+            </li>
+            {% for page_num in pagination.iter_pages() %}
+                {% if page_num %}
+                <li class="page-item {% if page_num == pagination.page %}active{% endif %}">
+                    <a class="page-link" href="{{ url_for('community.index', page=page_num) }}">{{ page_num }}</a>
+                </li>
+                {% else %}
+                <li class="page-item disabled"><a class="page-link">...</a></li>
+                {% endif %}
+            {% endfor %}
+            <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+                <a class="page-link" href="{{ url_for('community.index', page=pagination.next_num) }}">下一页</a>
+            </li>
+        </ul>
+    </nav>
+    {% endif %}
+</div>
+
+<script>
+function toggleLike(noteId, button) {
+    fetch(`/community/note/${noteId}/like`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            const icon = button.querySelector('i');
+            if (data.liked) {
+                icon.classList.remove('bi-heart');
+                icon.classList.add('bi-heart-fill');
+                button.classList.remove('btn-outline-danger');
+                button.classList.add('btn-danger');
+            } else {
+                icon.classList.remove('bi-heart-fill');
+                icon.classList.add('bi-heart');
+                button.classList.remove('btn-danger');
+                button.classList.add('btn-outline-danger');
+            }
+        }
+    })
+    .catch(error => console.error('Error:', error));
+}
+</script>
+{% endblock %}

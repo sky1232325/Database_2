@@ -1,0 +1,303 @@
+{% extends "base.html" %}
+
+{% block title %}{{ note.title }} - 学习社区 - {{ super() }}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/comment.css') }}">
+<style>
+    .note-header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 40px 0;
+        margin-bottom: 30px;
+    }
+    .note-meta {
+        color: rgba(255,255,255,0.9);
+    }
+    .note-content {
+        background: white;
+        border-radius: 12px;
+        padding: 30px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        margin-bottom: 30px;
+    }
+    .note-content img {
+        max-width: 100%;
+        height: auto;
+        border-radius: 8px;
+    }
+    .note-content pre {
+        background: #f8f9fa;
+        padding: 15px;
+        border-radius: 8px;
+        overflow-x: auto;
+    }
+    .note-content code {
+        background: #f8f9fa;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 0.9em;
+    }
+    .note-sidebar {
+        position: sticky;
+        top: 80px;
+    }
+    .author-card {
+        background: white;
+        border-radius: 12px;
+        padding: 24px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        margin-bottom: 20px;
+    }
+    .stats-card {
+        background: white;
+        border-radius: 12px;
+        padding: 20px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    .stat-item {
+        text-align: center;
+        padding: 10px;
+    }
+    .stat-item .stat-value {
+        font-size: 24px;
+        font-weight: bold;
+        color: #667eea;
+    }
+    .stat-item .stat-label {
+        font-size: 13px;
+        color: #666;
+        margin-top: 5px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div data-note-id="{{ note.id }}" style="display: none;"></div>
+
+<!-- 笔记标题区域 -->
+<div class="note-header">
+    <div class="container">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}" class="text-white">首页</a></li>
+                <li class="breadcrumb-item"><a href="{{ url_for('community.index') }}" class="text-white">学习社区</a></li>
+                <li class="breadcrumb-item active text-white">笔记详情</li>
+            </ol>
+        </nav>
+        
+        <h1 class="display-5 fw-bold mb-3">{{ note.title }}</h1>
+        
+        <div class="note-meta d-flex align-items-center flex-wrap gap-3">
+            <div class="d-flex align-items-center">
+                <img src="{{ note.avatar or url_for('static', filename='images/default-avatar.png') }}" 
+                     alt="{{ note.nickname or note.username }}"
+                     class="rounded-circle me-2" style="width: 40px; height: 40px; object-fit: cover; border: 2px solid rgba(255,255,255,0.3);">
+                <span>{{ note.nickname or note.username }}</span>
+            </div>
+            <span>•</span>
+            <span><i class="bi bi-calendar3"></i> {{ note.created_at.strftime('%Y-%m-%d %H:%M') if note.created_at else '未知' }}</span>
+            {% if note.keywords %}
+            <span>•</span>
+            <div class="d-flex gap-2">
+                {% for keyword in note.keywords.split(',')[:3] %}
+                <span class="badge bg-light text-dark"># {{ keyword.strip() }}</span>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="container">
+    <div class="row">
+        <!-- 主内容区 -->
+        <div class="col-lg-8">
+            <!-- 笔记内容 -->
+            <div class="note-content">
+                <div class="markdown-body">
+                    {{ content | safe }}
+                </div>
+                
+                {% if note.summary %}
+                <div class="alert alert-info mt-4">
+                    <h6><i class="bi bi-lightbulb"></i> AI摘要</h6>
+                    <p class="mb-0">{{ note.summary }}</p>
+                </div>
+                {% endif %}
+            </div>
+            
+            <!-- 评论区 -->
+            <div class="comments-section">
+                <h4><i class="bi bi-chat-dots"></i> 评论 (<span id="commentCount">{{ note.comment_count or 0 }}</span>)</h4>
+                
+                <!-- 评论表单 -->
+                <form id="commentForm" class="comment-form">
+                    <textarea id="commentContent" class="form-control" 
+                              placeholder="写下你的评论...支持Markdown格式" 
+                              maxlength="500" rows="4"></textarea>
+                    <div class="d-flex justify-content-between align-items-center mt-3">
+                        <small class="text-muted">
+                            <i class="bi bi-info-circle"></i> 最多500字,支持Markdown语法
+                        </small>
+                        <button type="button" id="submitComment" class="btn btn-primary">
+                            <i class="bi bi-send"></i> 发表评论
+                        </button>
+                    </div>
+                </form>
+                
+                <!-- 评论列表 -->
+                <div id="commentsList" class="mt-4">
+                    <div class="text-center comment-loading">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">加载中...</span>
+                        </div>
+                        <p class="text-muted mt-2">正在加载评论...</p>
+                    </div>
+                </div>
+                
+                <!-- 分页 -->
+                <div id="commentsPagination"></div>
+            </div>
+        </div>
+        
+        <!-- 侧边栏 -->
+        <div class="col-lg-4">
+            <div class="note-sidebar">
+                <!-- 作者信息卡片 -->
+                <div class="author-card">
+                    <div class="text-center mb-3">
+                        <img src="{{ note.avatar or url_for('static', filename='images/default-avatar.png') }}" 
+                             alt="{{ note.nickname or note.username }}"
+                             class="rounded-circle mb-3" 
+                             style="width: 80px; height: 80px; object-fit: cover; border: 3px solid #667eea;">
+                        <h5 class="mb-1">{{ note.nickname or note.username }}</h5>
+                        <small class="text-muted">@{{ note.username }}</small>
+                    </div>
+                    
+                    {% if note.user_id != current_user.id %}
+                    <button class="btn btn-outline-primary w-100">
+                        <i class="bi bi-person-plus"></i> 关注
+                    </button>
+                    {% endif %}
+                </div>
+                
+                <!-- 数据统计卡片 -->
+                <div class="stats-card">
+                    <h6 class="mb-3"><i class="bi bi-bar-chart"></i> 数据统计</h6>
+                    <div class="row g-2">
+                        <div class="col-4">
+                            <div class="stat-item">
+                                <div class="stat-value">{{ note.view_count or 0 }}</div>
+                                <div class="stat-label">浏览</div>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="stat-item">
+                                <div class="stat-value">{{ note.like_count or 0 }}</div>
+                                <div class="stat-label">点赞</div>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="stat-item">
+                                <div class="stat-value">{{ note.comment_count or 0 }}</div>
+                                <div class="stat-label">评论</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <hr class="my-3">
+                    
+                    <!-- 操作按钮 -->
+                    <div class="d-grid gap-2">
+                        <button id="likeNoteBtn" class="btn btn-sm {{ 'btn-danger' if is_favorited else 'btn-outline-danger' }}"
+                                onclick="toggleLike()">
+                            <i class="bi bi-heart{{ '-fill' if is_favorited else '' }}"></i>
+                            <span id="likeText">{{ '已点赞' if is_favorited else '点赞' }}</span>
+                        </button>
+                        
+                        <button class="btn btn-sm btn-outline-primary" onclick="shareNote()">
+                            <i class="bi bi-share"></i> 分享
+                        </button>
+                    </div>
+                </div>
+                
+                {% if note.video_title %}
+                <!-- 关联视频 -->
+                <div class="stats-card mt-3">
+                    <h6 class="mb-3"><i class="bi bi-play-circle"></i> 关联视频</h6>
+                    <p class="mb-0 small">{{ note.video_title }}</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/comment.js') }}"></script>
+<script>
+    // 设置当前用户ID
+    window.currentUserId = {{ current_user.id }};
+    
+    // 点赞功能
+    async function toggleLike() {
+        try {
+            const response = await fetch(`/community/note/{{ note.id }}/like`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                }
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                const btn = document.getElementById('likeNoteBtn');
+                const text = document.getElementById('likeText');
+                const icon = btn.querySelector('i');
+                
+                if (data.liked) {
+                    btn.classList.remove('btn-outline-danger');
+                    btn.classList.add('btn-danger');
+                    icon.classList.remove('bi-heart');
+                    icon.classList.add('bi-heart-fill');
+                    text.textContent = '已点赞';
+                } else {
+                    btn.classList.remove('btn-danger');
+                    btn.classList.add('btn-outline-danger');
+                    icon.classList.remove('bi-heart-fill');
+                    icon.classList.add('bi-heart');
+                    text.textContent = '点赞';
+                }
+            } else {
+                alert(data.message);
+            }
+        } catch (error) {
+            console.error('点赞失败:', error);
+            alert('操作失败,请重试');
+        }
+    }
+    
+    // 分享功能
+    function shareNote() {
+        const url = window.location.href;
+        const title = '{{ note.title }}';
+        
+        if (navigator.share) {
+            navigator.share({
+                title: title,
+                url: url
+            }).catch(err => console.log('分享失败:', err));
+        } else {
+            // 复制链接
+            navigator.clipboard.writeText(url).then(() => {
+                alert('链接已复制到剪贴板!');
+            }).catch(err => {
+                console.error('复制失败:', err);
+            });
+        }
+    }
+</script>
+{% endblock %}

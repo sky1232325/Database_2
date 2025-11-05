@@ -1,0 +1,66 @@
+.env
+.venv
+venv/
+env/
+ENV/
+
+# Python缓存
+*.pyc
+__pycache__/
+*.pyo
+*.pyd
+.Python
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+
+# 日志文件
+*.log
+
+# 操作系统文件
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# IDE配置
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+
+# 用户上传/下载
+uploads/
+downloads/
+static/uploads/
+scripts/archive/
+
+# 数据库文件
+*.db
+*.sqlite
+*.sqlite3
+
+# 前端依赖
+node_modules/
+
+# 测试覆盖
+.pytest_cache/
+.coverage
+htmlcov/
+
+# 备份文件
+backup_docs/
+*.backup
+*.bak
+*.old
+
+# 临时文件
+temp/
+tmp/
+*.tmp
+test_*.html
+test_*.py
+

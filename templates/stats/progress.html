@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+
+{% block title %}学习进度 - {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2><i class="bi bi-graph-up"></i> 学习进度</h2>
+        <a href="{{ url_for('stats.index') }}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left"></i> 返回统计
+        </a>
+    </div>
+
+    {% if plans %}
+    <div class="row">
+        {% for plan in plans %}
+        <div class="col-md-6 col-lg-4 mb-4">
+            <div class="card h-100 shadow-sm">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0">
+                        <i class="bi bi-calendar-check"></i> {{ plan.title or '学习计划' }}
+                    </h5>
+                </div>
+                <div class="card-body">
+                    {% if plan.description %}
+                    <p class="text-muted small mb-3">{{ plan.description }}</p>
+                    {% endif %}
+                    
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="text-muted">进度</span>
+                            <span class="badge bg-primary">{{ "%.1f"|format(plan.progress or 0) }}%</span>
+                        </div>
+                        <div class="progress" style="height: 20px;">
+                            <div class="progress-bar bg-success" role="progressbar" 
+                                 style="width: {{ plan.progress or 0 }}%;" 
+                                 aria-valuenow="{{ plan.progress or 0 }}" 
+                                 aria-valuemin="0" 
+                                 aria-valuemax="100">
+                                {{ "%.1f"|format(plan.progress or 0) }}%
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row text-center mb-3">
+                        <div class="col-6">
+                            <div class="border rounded p-2">
+                                <h4 class="mb-0 text-success">{{ "%.1f"|format(plan.completed_hours or 0) }}</h4>
+                                <small class="text-muted">已完成(小时)</small>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="border rounded p-2">
+                                <h4 class="mb-0 text-primary">{{ plan.target_hours or 0 }}</h4>
+                                <small class="text-muted">目标(小时)</small>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row text-center small text-muted">
+                        <div class="col-6">
+                            <i class="bi bi-calendar-event"></i>
+                            开始: {{ plan.start_date.strftime('%Y-%m-%d') if plan.start_date else '未设置' }}
+                        </div>
+                        <div class="col-6">
+                            <i class="bi bi-calendar-check"></i>
+                            结束: {{ plan.end_date.strftime('%Y-%m-%d') if plan.end_date else '未设置' }}
+                        </div>
+                    </div>
+                </div>
+                <div class="card-footer bg-light">
+                    <div class="d-flex justify-content-between align-items-center">
+                        {% if plan.status == 'active' %}
+                        <span class="badge bg-success"><i class="bi bi-check-circle"></i> 进行中</span>
+                        {% elif plan.status == 'completed' %}
+                        <span class="badge bg-primary"><i class="bi bi-trophy"></i> 已完成</span>
+                        {% elif plan.status == 'paused' %}
+                        <span class="badge bg-warning"><i class="bi bi-pause-circle"></i> 已暂停</span>
+                        {% else %}
+                        <span class="badge bg-secondary">{{ plan.status }}</span>
+                        {% endif %}
+
+                        {% if plan.progress >= 100 %}
+                        <span class="text-success"><i class="bi bi-trophy-fill"></i> 目标达成!</span>
+                        {% else %}
+                        <span class="text-muted">
+                            剩余 {{ "%.1f"|format((plan.target_hours or 0) - (plan.completed_hours or 0)) }} 小时
+                        </span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="text-center py-5">
+        <div class="empty-state">
+            <i class="bi bi-calendar-x display-1 text-muted"></i>
+            <h3 class="mt-3 text-muted">暂无学习计划</h3>
+            <p class="text-muted">开始制定你的学习计划,追踪学习进度吧!</p>
+            <a href="{{ url_for('stats.index') }}" class="btn btn-primary mt-3">
+                <i class="bi bi-plus-circle"></i> 创建学习计划
+            </a>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+$(document).ready(function() {
+    // 可以添加一些交互功能,比如点击计划查看详情
+    console.log('学习进度页面加载完成');
+});
+</script>
+{% endblock %}

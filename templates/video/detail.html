@@ -1,0 +1,718 @@
+﻿{% extends "base.html" %}
+
+{% block title %}{{ video.title }} - {{ super() }}{% endblock %}
+
+{% block head %}
+{{ super() }}
+<link href="https://vjs.zencdn.net/8.10.0/video-js.css" rel="stylesheet">
+<style>
+    .player-container { background: #000; }
+    
+    /* 剧集列表样式 - B站风格 */
+    .episode-scroll-container {
+        max-height: 320px;  /* 进一步缩小,类似B站 */
+        overflow-y: auto;
+        overflow-x: hidden;
+        scroll-behavior: smooth;
+        background: #fafafa;  /* 浅灰背景 */
+    }
+    
+    /* 自定义滚动条 - 更细 */
+    .episode-scroll-container::-webkit-scrollbar {
+        width: 6px;
+    }
+    .episode-scroll-container::-webkit-scrollbar-track {
+        background: #f1f1f1;
+    }
+    .episode-scroll-container::-webkit-scrollbar-thumb {
+        background: #c1c1c1;
+        border-radius: 3px;
+        transition: background 0.3s;
+    }
+    .episode-scroll-container::-webkit-scrollbar-thumb:hover {
+        background: #a8a8a8;
+    }
+    
+    /* 剧集项样式 - B站风格,更紧凑 */
+    .episode-item {
+        cursor: pointer;
+        border: none;
+        padding: 6px 10px !important;  /* 更紧凑的内边距 */
+        transition: all 0.15s;
+        border-bottom: 1px solid #e3e5e7 !important;
+        background: #fff;
+        margin: 0 !important;
+    }
+    .episode-item:last-child {
+        border-bottom: none !important;
+    }
+    .episode-item.active {
+        background-color: #e5f2ff !important;
+        color: #00a1d6;  /* B站蓝 */
+    }
+    .episode-item:hover {
+        background-color: #f4f5f7 !important;
+    }
+    
+    /* 剧集标题 - 单行显示 */
+    .episode-title {
+        font-size: 12px;  /* 更小的字号 */
+        line-height: 1.4;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;  /* 单行 */
+        flex: 1;
+        margin-left: 6px;
+        color: #212121;
+    }
+    .episode-item.active .episode-title {
+        color: #00a1d6;
+        font-weight: 500;
+    }
+    
+    /* 剧集编号徽章 - B站风格 */
+    .episode-badge {
+        font-size: 11px;
+        padding: 1px 5px;
+        font-weight: normal;
+        background-color: transparent !important;
+        color: #999;
+        border: none;
+        min-width: 28px;
+        text-align: center;
+    }
+    .episode-item.active .episode-badge {
+        background-color: transparent !important;
+        color: #00a1d6;
+        font-weight: 600;
+    }
+    
+    /* 时长标签 */
+    .episode-duration {
+        font-size: 11px;
+        color: #999;
+        white-space: nowrap;
+    }
+    .episode-item.active .episode-duration {
+        color: #00a1d6;
+    }
+    
+    /* 卡片头部 */
+    .episode-card-header {
+        background: linear-gradient(to right, #00a1d6, #00b5e5) !important;
+        padding: 8px 12px !important;
+        border: none !important;
+    }
+    .episode-card-header h6 {
+        font-size: 14px;
+        margin: 0;
+    }
+    
+    /* 标签样式 */
+    .tag-badge { 
+        cursor: pointer; 
+        transition: all 0.2s; 
+    }
+    .tag-badge:hover { 
+        transform: scale(1.05); 
+    }
+    
+    /* 移动端优化 */
+    @media (max-width: 768px) {
+        .episode-scroll-container {
+            max-height: 300px;
+        }
+        .episode-title {
+            font-size: 12px;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<script src="https://vjs.zencdn.net/8.10.0/video.min.js"></script>
+
+<script>
+const videoUrl = "{{ video.url }}";
+const videoPlatform = "{{ video.platform }}";
+window.videoId = {{ video.id }};  // 改为全局变量,供所有script标签使用
+const videoId = window.videoId;
+let currentEpisodeId = null;
+
+const parsers = {
+    'parser1': 'https://jx.m3u8.tv/jiexi/?url=',
+    'parser2': 'https://jx.xmflv.com/?url=',
+    'parser3': 'https://jx.playerjy.com/?url='
+};
+
+function getDefaultPlayer(url) {
+    const platform = videoPlatform.toLowerCase();
+    
+    // 仅当URL中确实包含bilibili域名时才使用原生播放器
+    if ((platform.includes('bilibili') || platform.includes('b站')) && 
+        (url.includes('bilibili.com') || url.includes('b23.tv'))) {
+        const bvMatch = url.match(/BV[\w]+/);
+        // 提取分P参数,默认为1
+        const pageMatch = url.match(/[?&]p=(\d+)/);
+        const page = pageMatch ? pageMatch[1] : 1;
+        
+        if (bvMatch) return `https://player.bilibili.com/player.html?bvid=${bvMatch[0]}&page=${page}&high_quality=1&danmaku=0&t=${Date.now()}`;
+        const avMatch = url.match(/av(\d+)/);
+        if (avMatch) return `https://player.bilibili.com/player.html?aid=${avMatch[1]}&page=${page}&high_quality=1&danmaku=0&t=${Date.now()}`;
+    }
+    
+    // YouTube视频使用官方embed播放器
+    if (platform.includes('youtube') && (url.includes('youtube.com') || url.includes('youtu.be'))) {
+        const match = url.match(/[?&]v=([^&]+)|youtu\.be\/([^?]+)/);
+        const vid = match ? (match[1] || match[2]) : null;
+        if (vid) return `https://www.youtube.com/embed/${vid}`;
+    }
+    
+    // 爱奇艺视频 - 使用解析器播放（爱奇艺没有官方iframe embed）
+    if (platform.includes('iqiyi') && url.includes('iqiyi.com')) {
+        // 爱奇艺需要通过第三方解析器播放
+        return parsers.parser1 + encodeURIComponent(url);
+    }
+    
+    // 其他平台使用第三方解析器
+    return parsers.parser1 + encodeURIComponent(url);
+}
+
+function switchPlayer(parserType, customUrl = null) {
+    const playerContainer = document.getElementById('videoPlayer');
+    const urlToPlay = customUrl || videoUrl;
+    const platform = videoPlatform.toLowerCase();
+    
+    document.querySelectorAll('[id^="btn-"]').forEach(btn => btn.classList.remove('active'));
+    const activeBtn = document.getElementById(`btn-${parserType}`);
+    if (activeBtn) activeBtn.classList.add('active');
+    
+    playerContainer.innerHTML = `
+        <div class="d-flex align-items-center justify-content-center bg-dark text-white h-100">
+            <div class="text-center">
+                <div class="spinner-border text-light mb-3"></div>
+                <p>正在加载视频播放器...</p>
+                <small class="text-muted">如果长时间无法加载,请切换其他线路</small>
+            </div>
+        </div>
+    `;
+    
+    let playerUrl = (parserType === 'default') ? getDefaultPlayer(urlToPlay) : parsers[parserType] + encodeURIComponent(urlToPlay);
+    
+    const timeoutId = setTimeout(() => {
+        if (playerContainer.innerHTML.includes('正在加载视频播放器')) {
+            playerContainer.innerHTML = `
+                <div class="d-flex align-items-center justify-content-center bg-warning text-dark h-100">
+                    <div class="text-center p-4">
+                        <i class="bi bi-exclamation-triangle-fill" style="font-size: 3rem;"></i>
+                        <p class="mt-3 mb-3"><strong>播放器加载较慢</strong></p>
+                        <p class="small mb-3">当前线路可能不可用，请尝试其他线路</p>
+                        <button class="btn btn-primary btn-sm me-2" onclick="switchPlayer('parser1')">解析1</button>
+                        <button class="btn btn-primary btn-sm me-2" onclick="switchPlayer('parser2')">解析2</button>
+                        <button class="btn btn-primary btn-sm me-2" onclick="switchPlayer('parser3')">解析3</button>
+                        <button class="btn btn-secondary btn-sm" onclick="location.reload()">刷新</button>
+                    </div>
+                </div>
+            `;
+        }
+    }, 15000);
+    
+    setTimeout(() => {
+        playerContainer.innerHTML = `
+            <iframe src="${playerUrl}" frameborder="0" allowfullscreen="true"
+                allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                referrerpolicy="no-referrer"
+                sandbox="allow-scripts allow-same-origin allow-presentation allow-forms"
+                style="width: 100%; height: 100%;"
+                onload="clearTimeout(${timeoutId});">
+            </iframe>
+        `;
+    }, 800);
+}
+
+function showToast(message, type = 'info') {
+    const bgClass = {'success': 'bg-success', 'danger': 'bg-danger', 'warning': 'bg-warning', 'info': 'bg-info'}[type] || 'bg-info';
+    const toast = document.createElement('div');
+    toast.className = 'position-fixed bottom-0 end-0 p-3';
+    toast.style.zIndex = '11';
+    toast.innerHTML = `
+        <div class="toast show">
+            <div class="toast-header ${bgClass} text-white">
+                <i class="bi bi-info-circle me-2"></i>
+                <strong class="me-auto">提示</strong>
+                <button type="button" class="btn-close btn-close-white" onclick="this.closest('.position-fixed').remove()"></button>
+            </div>
+            <div class="toast-body">${message}</div>
+        </div>
+    `;
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 3000);
+}
+
+function bindEpisodeClicks() {
+    const items = document.querySelectorAll('.episode-item');
+    const scrollContainer = document.querySelector('.episode-scroll-container');
+    
+    items.forEach(item => {
+        item.addEventListener('click', function(e) {
+            e.preventDefault();
+            const url = this.dataset.episodeUrl;
+            const num = this.dataset.episodeNumber;
+            const title = this.querySelector('.episode-title')?.textContent || `第${num}集`;
+            
+            if (!url || url === 'undefined' || url === 'null') {
+                console.error('❌ URL为空或无效!');
+                showToast('剧集URL错误', 'danger');
+                return;
+            }
+            
+            // 更新激活状态
+            document.querySelectorAll('.episode-item').forEach(i => i.classList.remove('active'));
+            this.classList.add('active');
+            currentEpisodeId = parseInt(this.dataset.episodeId);
+            
+            // 自动滚动到当前选中的剧集
+            if (scrollContainer) {
+                const itemTop = this.offsetTop;
+                const itemHeight = this.offsetHeight;
+                const containerHeight = scrollContainer.offsetHeight;
+                const scrollTop = scrollContainer.scrollTop;
+                
+                // 如果项目不在可视区域内,则滚动到中间位置
+                if (itemTop < scrollTop || itemTop + itemHeight > scrollTop + containerHeight) {
+                    scrollContainer.scrollTo({
+                        top: itemTop - (containerHeight / 2) + (itemHeight / 2),
+                        behavior: 'smooth'
+                    });
+                }
+            }
+            
+            // 强制刷新播放器,确保使用新URL
+            const playerContainer = document.getElementById('videoPlayer');
+            playerContainer.innerHTML = `
+                <div class="d-flex flex-column align-items-center justify-content-center bg-dark text-white h-100 p-4">
+                    <div class="spinner-border text-light mb-3" style="width: 3rem; height: 3rem;"></div>
+                    <h5 class="mb-2">正在切换播放</h5>
+                    <p class="text-muted mb-0">P${num}: ${title}</p>
+                </div>
+            `;
+            
+            // 延迟一下确保DOM更新
+            setTimeout(() => {
+                switchPlayer('default', url);
+                showToast(`正在播放 P${num}: ${title}`, 'info');
+            }, 100);
+        });
+    });
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    // 检查是否有剧集
+    const firstEpisode = document.querySelector('.episode-item');
+    if (firstEpisode) {
+        const firstEpisodeUrl = firstEpisode.dataset.episodeUrl;
+        if (firstEpisodeUrl && firstEpisodeUrl !== 'undefined' && firstEpisodeUrl !== 'null') {
+            switchPlayer('default', firstEpisodeUrl);
+        } else {
+            console.warn('⚠️ 第一集URL无效,使用视频主URL');
+            switchPlayer('default');
+        }
+    } else {
+        switchPlayer('default');
+    }
+    
+    setTimeout(bindEpisodeClicks, 100);
+});
+</script>
+
+<div class="container-fluid mt-3">
+    <div class="row">
+        <div class="col-lg-8">
+            <div class="card mb-2">
+                <div class="card-body p-2">
+                    <div class="btn-group btn-group-sm mb-2" role="group">
+                        <button type="button" class="btn btn-outline-primary active" onclick="switchPlayer('default')" id="btn-default">
+                            <i class="bi bi-play-circle"></i> 原生
+                        </button>
+                        <button type="button" class="btn btn-outline-primary" onclick="switchPlayer('parser1')" id="btn-parser1">解析1</button>
+                        <button type="button" class="btn btn-outline-primary" onclick="switchPlayer('parser2')" id="btn-parser2">解析2</button>
+                        <button type="button" class="btn btn-outline-primary" onclick="switchPlayer('parser3')" id="btn-parser3">解析3</button>
+                        <button type="button" class="btn btn-outline-secondary" onclick="location.reload()">
+                            <i class="bi bi-arrow-clockwise"></i> 刷新
+                        </button>
+                    </div>
+                    <div class="ratio ratio-16x9 player-container" id="videoPlayer">
+                        <div class="d-flex align-items-center justify-content-center bg-dark text-white">
+                            <div class="text-center">
+                                <div class="spinner-border text-light mb-2"></div>
+                                <p class="mb-0 small">正在加载...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card mb-2">
+                <div class="card-body">
+                    <h5 class="mb-2">{{ video.title }}</h5>
+                    <div class="mb-2">
+                        <span class="badge bg-primary me-1"><i class="bi bi-tv"></i> {{ video.platform or '未知' }}</span>
+                        {% if video.duration %}
+                        <span class="badge bg-secondary me-1"><i class="bi bi-clock"></i> {{ format_duration(video.duration) }}</span>
+                        {% endif %}
+                        {% if video.is_series %}
+                        <span class="badge bg-info me-1"><i class="bi bi-collection-play"></i> {{ video.total_episodes }}集</span>
+                        {% endif %}
+                        <span class="badge bg-success"><i class="bi bi-eye"></i> {{ video.view_count }}</span>
+                    </div>
+                    
+                    {% if progress %}
+                    <div class="mb-2">
+                        <div class="progress" style="height: 20px;">
+                            <div class="progress-bar bg-success" style="width: {{ progress.progress_percent }}%">
+                                {{ "%.1f" | format(progress.progress_percent) }}%
+                            </div>
+                        </div>
+                        <small class="text-muted">
+                            已观看 {{ format_duration(progress.current_position) }} / {{ format_duration(progress.total_duration) }}
+                            {% if progress.is_completed %}<span class="badge bg-success ms-1">✓</span>{% endif %}
+                        </small>
+                    </div>
+                    {% endif %}
+                    
+                    <div class="mb-2">
+                        <div id="videoTags" class="d-inline-block">
+                            {% if tags %}
+                                {% for tag in tags %}
+                                <span class="badge bg-secondary tag-badge me-1 mb-1">
+                                    <i class="bi bi-tag"></i> {{ tag.name }}
+                                    <i class="bi bi-x" onclick="removeTag({{ tag.id }}, this)" style="cursor: pointer;"></i>
+                                </span>
+                                {% endfor %}
+                            {% endif %}
+                        </div>
+                        <button class="btn btn-sm btn-outline-primary" onclick="showAddTagModal()">
+                            <i class="bi bi-plus"></i> 添加标签
+                        </button>
+                    </div>
+                    
+                    <div class="d-flex gap-2">
+                        <a href="{{ url_for('note.create', video_id=video.id) }}" class="btn btn-sm btn-primary">
+                            <i class="bi bi-journal-plus"></i> 笔记
+                        </a>
+                        <a href="{{ url_for('ai.index') }}" class="btn btn-sm btn-success">
+                            <i class="bi bi-robot"></i> AI助手
+                        </a>
+                        <a href="{{ video.url }}" target="_blank" class="btn btn-sm btn-outline-secondary">
+                            <i class="bi bi-box-arrow-up-right"></i> 原页面
+                        </a>
+                        <button class="btn btn-sm btn-outline-danger ms-auto" onclick="deleteVideo({{ video.id }})">
+                            <i class="bi bi-trash"></i> 删除
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            {% if video.description %}
+            <div class="card mb-2">
+                <div class="card-body">
+                    <div class="accordion">
+                        <div class="accordion-item border-0">
+                            <h6 class="accordion-header">
+                                <button class="accordion-button collapsed p-2" type="button" data-bs-toggle="collapse" data-bs-target="#desc">
+                                    <i class="bi bi-text-left me-2"></i>视频简介
+                                </button>
+                            </h6>
+                            <div id="desc" class="accordion-collapse collapse">
+                                <div class="accordion-body p-2">
+                                    <p class="small mb-0">{{ video.description }}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+        
+        <div class="col-lg-4">
+            {% if episodes %}
+            <div class="card">
+                <div class="card-header episode-card-header text-white">
+                    <h6 class="mb-0">
+                        <i class="bi bi-list-ul"></i> 
+                        剧集列表
+                        <span class="badge bg-white bg-opacity-25 ms-1">{{ episodes|length }}</span>
+                    </h6>
+                </div>
+                <!-- 可滑动的剧集列表 - B站风格 -->
+                <div class="episode-scroll-container">
+                    <div class="list-group list-group-flush episode-list">
+                        {% for ep in episodes %}
+                        <a href="javascript:void(0)" 
+                           class="list-group-item episode-item {% if loop.index == 1 %}active{% endif %}"
+                           data-episode-id="{{ ep.id }}"
+                           data-episode-url="{{ ep.url }}"
+                           data-episode-number="{{ ep.episode_number }}"
+                           title="{{ ep.title or ('第' + ep.episode_number|string + '集') }}">
+                            <!-- 紧凑单行布局 -->
+                            <div class="d-flex align-items-center">
+                                <span class="episode-badge badge me-2">{{ ep.episode_number }}</span>
+                                <span class="episode-title">{{ ep.title or ('第' + ep.episode_number|string + '集') }}</span>
+                                {% if ep.duration %}
+                                <span class="episode-duration ms-auto">{{ format_duration(ep.duration) }}</span>
+                                {% endif %}
+                            </div>
+                        </a>
+                        {% endfor %}
+                    </div>
+                </div>
+                <!-- 滑动提示 -->
+                {% if episodes|length > 5 %}
+                <div class="card-footer text-center py-1 bg-light">
+                    <small class="text-muted">
+                        <i class="bi bi-arrows-expand"></i> 可滑动查看更多集数
+                    </small>
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="addTagModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title">添加标签</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="text" id="tagInput" class="form-control form-control-sm" placeholder="输入标签名称" maxlength="20">
+                <small class="text-muted">建议: 编程/设计/语言/课程等</small>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-sm btn-primary" onclick="addTag()">添加</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let tagModal = null;
+
+function showAddTagModal() {
+    if (!tagModal) tagModal = new bootstrap.Modal(document.getElementById('addTagModal'));
+    document.getElementById('tagInput').value = '';
+    tagModal.show();
+}
+
+function addTag() {
+    const tagName = document.getElementById('tagInput').value.trim();
+    if (!tagName) { alert('请输入标签名称'); return; }
+    if (tagName.length > 20) { alert('标签名称不能超过20个字符'); return; }
+    
+    fetch(`/video/${videoId}/tag`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({tag_name: tagName})
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            document.getElementById('videoTags').insertAdjacentHTML('beforeend', `
+                <span class="badge bg-secondary tag-badge me-1 mb-1">
+                    <i class="bi bi-tag"></i> ${tagName}
+                    <i class="bi bi-x" onclick="removeTag(${data.tag_id}, this)" style="cursor: pointer;"></i>
+                </span>
+            `);
+            tagModal.hide();
+            showToast('标签添加成功', 'success');
+        } else {
+            alert('添加失败: ' + data.message);
+        }
+    })
+    .catch(err => alert('添加失败: ' + err));
+}
+
+function removeTag(tagId, element) {
+    if (!confirm('确定要删除这个标签吗?')) return;
+    fetch(`/video/${videoId}/tag/${tagId}`, { method: 'DELETE' })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            // 获取标签容器并移除
+            if (element) {
+                element.closest('.tag-badge').remove();
+            }
+            showToast('标签已删除', 'success');
+        } else {
+            alert('删除失败: ' + data.message);
+        }
+    })
+    .catch(err => alert('删除失败: ' + err));
+}
+
+function deleteVideo(videoId) {
+    if (confirm('确定要删除这个视频吗?此操作不可恢复!')) {
+        fetch(`/video/${videoId}/delete`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'}
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                window.location.href = '/video';
+            } else {
+                alert('删除失败: ' + data.message);
+            }
+        })
+        .catch(err => alert('删除失败: ' + err));
+    }
+}
+
+// ========== 学习时间追踪 ==========
+let studySessionActive = false;
+let studyStartTime = null;
+let studyHeartbeatInterval = null;
+
+// 页面加载时开始学习会话
+window.addEventListener('load', function() {
+    startStudySession();
+});
+
+// 页面卸载时结束学习会话
+window.addEventListener('beforeunload', function() {
+    if (studySessionActive) {
+        endStudySession();
+    }
+});
+
+// 页面可见性变化时处理
+document.addEventListener('visibilitychange', function() {
+    if (document.hidden) {
+        // 页面隐藏,暂停心跳
+        if (studyHeartbeatInterval) {
+            clearInterval(studyHeartbeatInterval);
+            studyHeartbeatInterval = null;
+        }
+    } else {
+        // 页面可见,恢复心跳
+        if (studySessionActive && !studyHeartbeatInterval) {
+            startHeartbeat();
+        }
+    }
+});
+
+function startStudySession() {
+    const videoId = window.videoId;
+    
+    fetch(`/video/${videoId}/start-study`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'}
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            studySessionActive = true;
+            studyStartTime = new Date();
+            
+            // 开始心跳(每30秒更新一次)
+            startHeartbeat();
+            
+            // 显示提示(可选)
+            showStudyNotification('开始学习', 'success');
+        }
+    })
+    .catch(err => {
+        console.error('启动学习会话失败:', err);
+    });
+}
+
+function startHeartbeat() {
+    studyHeartbeatInterval = setInterval(() => {
+        const videoId = window.videoId;
+        
+        fetch(`/video/${videoId}/update-study`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'}
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.restarted) {
+                // Session restarted
+            }
+        })
+        .catch(err => {
+            console.error('更新学习会话失败:', err);
+        });
+    }, 30000); // 30秒
+}
+
+function endStudySession() {
+    if (!studySessionActive) return;
+    
+    const videoId = window.videoId;
+    
+    // 使用 sendBeacon 确保请求在页面卸载时也能发送
+    const data = JSON.stringify({ progress: 0 });
+    const blob = new Blob([data], { type: 'application/json' });
+    
+    navigator.sendBeacon(`/video/${videoId}/end-study`, blob);
+    
+    // 清理
+    studySessionActive = false;
+    if (studyHeartbeatInterval) {
+        clearInterval(studyHeartbeatInterval);
+        studyHeartbeatInterval = null;
+    }
+}
+
+function showStudyNotification(message, type = 'info') {
+    // 创建通知元素
+    const notification = document.createElement('div');
+    notification.className = `alert alert-${type} alert-dismissible fade show position-fixed`;
+    notification.style.cssText = 'top: 80px; right: 20px; z-index: 9999; min-width: 250px;';
+    notification.innerHTML = `
+        <i class="bi bi-clock-history"></i> ${message}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    `;
+    
+    document.body.appendChild(notification);
+    
+    // 3秒后自动消失
+    setTimeout(() => {
+        notification.remove();
+    }, 3000);
+}
+
+// 手动结束学习按钮(可选)
+function manualEndStudy() {
+    if (studySessionActive) {
+        const videoId = window.videoId;
+        
+        fetch(`/video/${videoId}/end-study`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ progress: 0 })
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) {
+                showStudyNotification(data.message, 'success');
+                studySessionActive = false;
+                if (studyHeartbeatInterval) {
+                    clearInterval(studyHeartbeatInterval);
+                    studyHeartbeatInterval = null;
+                }
+            }
+        })
+        .catch(err => {
+            console.error('结束学习会话失败:', err);
+        });
+    }
+}
+</script>
+{% endblock %}

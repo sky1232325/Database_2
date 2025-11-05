@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+
+{% block title %}学习计划管理{% endblock %}
+
+{% block extra_css %}
+<style>
+    .plan-card {
+        transition: transform 0.2s, box-shadow 0.2s;
+    }
+    
+    .plan-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+    
+    .progress {
+        height: 8px;
+        border-radius: 4px;
+    }
+    
+    .plan-status {
+        display: inline-block;
+        padding: 4px 12px;
+        border-radius: 12px;
+        font-size: 0.85rem;
+        font-weight: 500;
+    }
+    
+    .status-active {
+        background: #d4edda;
+        color: #155724;
+    }
+    
+    .status-paused {
+        background: #fff3cd;
+        color: #856404;
+    }
+    
+    .status-completed {
+        background: #d1ecf1;
+        color: #0c5460;
+    }
+    
+    .plan-actions {
+        display: flex;
+        gap: 0.5rem;
+    }
+    
+    .plan-actions .btn {
+        padding: 0.375rem 0.75rem;
+        font-size: 0.875rem;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2><i class="bi bi-calendar-check me-2"></i>学习计划管理</h2>
+        <a href="{{ url_for('stats.plan_create') }}" class="btn btn-primary">
+            <i class="bi bi-plus-circle me-1"></i>创建新计划
+        </a>
+    </div>
+    
+    {% if plans %}
+    <div class="row">
+        {% for plan in plans %}
+        <div class="col-md-6 col-lg-4 mb-4">
+            <div class="card plan-card h-100">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">{{ plan.title }}</h5>
+                    <span class="plan-status status-{{ plan.status }}">
+                        {% if plan.status == 'active' %}
+                            <i class="bi bi-play-circle me-1"></i>进行中
+                        {% elif plan.status == 'paused' %}
+                            <i class="bi bi-pause-circle me-1"></i>已暂停
+                        {% elif plan.status == 'completed' %}
+                            <i class="bi bi-check-circle me-1"></i>已完成
+                        {% endif %}
+                    </span>
+                </div>
+                
+                <div class="card-body">
+                    {% if plan.description %}
+                    <p class="text-muted small mb-3">{{ plan.description }}</p>
+                    {% endif %}
+                    
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <small class="text-muted">进度</small>
+                            <small class="fw-bold text-primary">{{ plan.progress }}%</small>
+                        </div>
+                        <div class="progress">
+                            <div class="progress-bar bg-primary" role="progressbar" 
+                                 style="width: {{ plan.progress }}%"
+                                 aria-valuenow="{{ plan.progress }}" 
+                                 aria-valuemin="0" 
+                                 aria-valuemax="100">
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row text-center mb-3">
+                        <div class="col-6">
+                            <div class="border-end">
+                                <div class="text-primary fw-bold fs-5">{{ plan.completed_hours }}</div>
+                                <small class="text-muted">已完成(小时)</small>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="text-success fw-bold fs-5">{{ plan.target_hours }}</div>
+                            <small class="text-muted">目标(小时)</small>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <small class="text-muted">
+                            <i class="bi bi-calendar-event me-1"></i>
+                            {{ plan.start_date.strftime('%Y-%m-%d') }} 至 {{ plan.end_date.strftime('%Y-%m-%d') }}
+                        </small>
+                    </div>
+                    
+                    <div class="plan-actions">
+                        <a href="{{ url_for('stats.plan_edit', plan_id=plan.id) }}" 
+                           class="btn btn-sm btn-outline-primary flex-fill">
+                            <i class="bi bi-pencil me-1"></i>编辑
+                        </a>
+                        
+                        {% if plan.status == 'active' %}
+                        <form method="POST" action="{{ url_for('stats.plan_pause', plan_id=plan.id) }}" 
+                              class="flex-fill" style="display:inline;">
+                            <button type="submit" class="btn btn-sm btn-outline-warning w-100">
+                                <i class="bi bi-pause me-1"></i>暂停
+                            </button>
+                        </form>
+                        
+                        {% if plan.progress >= 100 %}
+                        <form method="POST" action="{{ url_for('stats.plan_complete', plan_id=plan.id) }}" 
+                              class="flex-fill" style="display:inline;">
+                            <button type="submit" class="btn btn-sm btn-outline-success w-100">
+                                <i class="bi bi-check-circle me-1"></i>完成
+                            </button>
+                        </form>
+                        {% endif %}
+                        
+                        {% elif plan.status == 'paused' %}
+                        <form method="POST" action="{{ url_for('stats.plan_resume', plan_id=plan.id) }}" 
+                              class="flex-fill" style="display:inline;">
+                            <button type="submit" class="btn btn-sm btn-outline-success w-100">
+                                <i class="bi bi-play me-1"></i>恢复
+                            </button>
+                        </form>
+                        {% endif %}
+                        
+                        <form method="POST" action="{{ url_for('stats.plan_delete', plan_id=plan.id) }}" 
+                              class="flex-fill" style="display:inline;"
+                              onsubmit="return confirm('确定要删除这个学习计划吗?');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger w-100">
+                                <i class="bi bi-trash me-1"></i>删除
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="text-center py-5">
+        <i class="bi bi-calendar-x text-muted" style="font-size: 4rem;"></i>
+        <p class="text-muted mt-3">还没有学习计划</p>
+        <a href="{{ url_for('stats.plan_create') }}" class="btn btn-primary">
+            <i class="bi bi-plus-circle me-1"></i>创建第一个计划
+        </a>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

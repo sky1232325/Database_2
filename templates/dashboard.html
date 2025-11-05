@@ -1,0 +1,232 @@
+{% extends "base.html" %}
+
+{% block title %}仪表板 - {{ app_name }}{% endblock %}
+
+{% block content %}
+<h1 class="mb-4">
+    <i class="bi bi-speedometer2"></i> 学习仪表板
+</h1>
+
+<!-- 统计卡片 -->
+<div class="row g-4 mb-4">
+    <div class="col-md-3">
+        <div class="card text-white bg-primary">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-subtitle mb-2">视频资源</h6>
+                        <h2 class="card-title mb-0">{{ video_count }}</h2>
+                    </div>
+                    <i class="bi bi-camera-video display-4 opacity-50"></i>
+                </div>
+            </div>
+            <div class="card-footer">
+                <a href="{{ url_for('video.index') }}" class="text-white text-decoration-none">
+                    查看全部 <i class="bi bi-arrow-right"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card text-white bg-success">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-subtitle mb-2">学习笔记</h6>
+                        <h2 class="card-title mb-0">{{ note_count }}</h2>
+                    </div>
+                    <i class="bi bi-journal-text display-4 opacity-50"></i>
+                </div>
+            </div>
+            <div class="card-footer">
+                <a href="{{ url_for('note.index') }}" class="text-white text-decoration-none">
+                    查看全部 <i class="bi bi-arrow-right"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card text-white bg-warning">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-subtitle mb-2">学习计划</h6>
+                        <h2 class="card-title mb-0">{{ plan_count }}</h2>
+                    </div>
+                    <i class="bi bi-calendar-check display-4 opacity-50"></i>
+                </div>
+            </div>
+            <div class="card-footer">
+                <a href="{{ url_for('stats.progress') }}" class="text-white text-decoration-none">
+                    查看全部 <i class="bi bi-arrow-right"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card text-white bg-info">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="card-subtitle mb-2">本周学习</h6>
+                        <h2 class="card-title mb-0">{{ (week_study_time / 60)|round(1) }}h</h2>
+                    </div>
+                    <i class="bi bi-clock-history display-4 opacity-50"></i>
+                </div>
+            </div>
+            <div class="card-footer">
+                <a href="{{ url_for('stats.index') }}" class="text-white text-decoration-none">
+                    查看统计 <i class="bi bi-arrow-right"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <!-- 最近的视频 -->
+    <div class="col-md-8">
+        <div class="card mb-4">
+            <div class="card-header bg-white">
+                <h5 class="mb-0">
+                    <i class="bi bi-camera-video-fill"></i> 最近添加的视频
+                </h5>
+            </div>
+            <div class="card-body">
+                {% if recent_videos %}
+                <div class="row g-3">
+                    {% for video in recent_videos %}
+                    <div class="col-md-6">
+                        <div class="card h-100">
+                            {% if video.thumbnail %}
+                            <img src="{{ video.thumbnail }}" 
+                                 class="card-img-top" 
+                                 alt="{{ video.title }}" 
+                                 referrerpolicy="no-referrer"
+                                 style="height: 150px; object-fit: cover;">
+                            {% else %}
+                            <div class="card-img-top bg-secondary d-flex align-items-center justify-content-center" style="height: 150px;">
+                                <i class="bi bi-camera-video display-4 text-white"></i>
+                            </div>
+                            {% endif %}
+                            <div class="card-body">
+                                <h6 class="card-title text-truncate" title="{{ video.title }}">{{ video.title }}</h6>
+                                <p class="card-text small text-muted">
+                                    <i class="bi bi-clock"></i> {{ video.duration // 60 }}分钟
+                                    <span class="ms-2"><i class="bi bi-tag"></i> {{ video.platform }}</span>
+                                </p>
+                                <a href="{{ url_for('video.detail', video_id=video.id) }}" class="btn btn-sm btn-outline-primary">
+                                    查看详情
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="text-muted text-center py-4">
+                    还没有添加视频,<a href="{{ url_for('video.add') }}">立即添加</a>
+                </p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <!-- 最近的笔记 -->
+    <div class="col-md-4">
+        <!-- 活跃的学习计划 -->
+        <div class="card mb-4">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">
+                    <i class="bi bi-calendar-check"></i> 活跃的学习计划
+                </h5>
+                <a href="{{ url_for('stats.plan_list') }}" class="btn btn-sm btn-outline-primary">
+                    全部
+                </a>
+            </div>
+            <div class="card-body">
+                {% if active_plans %}
+                <div class="list-group list-group-flush">
+                    {% for plan in active_plans[:3] %}
+                    <div class="list-group-item px-0">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="mb-0 text-truncate" style="max-width: 70%;">{{ plan.title }}</h6>
+                            <span class="badge bg-primary">{{ plan.progress }}%</span>
+                        </div>
+                        <div class="progress" style="height: 6px;">
+                            <div class="progress-bar bg-primary" 
+                                 role="progressbar" 
+                                 style="width: {{ plan.progress }}%"
+                                 aria-valuenow="{{ plan.progress }}" 
+                                 aria-valuemin="0" 
+                                 aria-valuemax="100">
+                            </div>
+                        </div>
+                        <div class="d-flex justify-content-between mt-1">
+                            <small class="text-muted">{{ plan.completed_hours }}h / {{ plan.target_hours }}h</small>
+                            <small class="text-muted">{{ plan.end_date.strftime('%m-%d') }} 截止</small>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="text-muted text-center py-3">
+                    还没有学习计划,<a href="{{ url_for('stats.plan_create') }}">创建一个</a>
+                </p>
+                {% endif %}
+            </div>
+        </div>
+        
+        <div class="card mb-4">
+            <div class="card-header bg-white">
+                <h5 class="mb-0">
+                    <i class="bi bi-journal-text"></i> 最近更新的笔记
+                </h5>
+            </div>
+            <div class="card-body">
+                {% if recent_notes %}
+                <div class="list-group list-group-flush">
+                    {% for note in recent_notes %}
+                    <a href="{{ url_for('note.detail', id=note.id) }}" class="list-group-item list-group-item-action">
+                        <div class="d-flex w-100 justify-content-between">
+                            <h6 class="mb-1 text-truncate">{{ note.title }}</h6>
+                        </div>
+                        <small class="text-muted">{{ note.updated_at.strftime('%Y-%m-%d %H:%M') }}</small>
+                    </a>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="text-muted text-center py-4">
+                    还没有笔记,<a href="{{ url_for('note.create') }}">创建第一篇笔记</a>
+                </p>
+                {% endif %}
+            </div>
+        </div>
+        
+        <!-- 快捷操作 -->
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0">
+                    <i class="bi bi-lightning-fill"></i> 快捷操作
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    <a href="{{ url_for('video.add') }}" class="btn btn-primary">
+                        <i class="bi bi-plus-circle"></i> 添加视频
+                    </a>
+                    <a href="{{ url_for('note.create') }}" class="btn btn-success">
+                        <i class="bi bi-plus-circle"></i> 创建笔记
+                    </a>
+                    <a href="{{ url_for('ai.index') }}" class="btn btn-warning">
+                        <i class="bi bi-robot"></i> AI助手
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+
+{% block title %}{% if plan %}编辑计划{% else %}创建计划{% endif %}{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <div class="row justify-content-center">
+        <div class="col-md-8 col-lg-6">
+            <div class="card">
+                <div class="card-header">
+                    <h4 class="mb-0">
+                        <i class="bi bi-{% if plan %}pencil{% else %}plus-circle{% endif %} me-2"></i>
+                        {% if plan %}编辑学习计划{% else %}创建学习计划{% endif %}
+                    </h4>
+                </div>
+                
+                <div class="card-body">
+                    <form method="POST">
+                        <div class="mb-3">
+                            <label for="title" class="form-label">计划标题 <span class="text-danger">*</span></label>
+                            <input type="text" 
+                                   class="form-control" 
+                                   id="title" 
+                                   name="title" 
+                                   value="{{ plan.title if plan else '' }}"
+                                   required
+                                   placeholder="例如: Python入门学习计划">
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="description" class="form-label">计划描述</label>
+                            <textarea class="form-control" 
+                                      id="description" 
+                                      name="description" 
+                                      rows="3"
+                                      placeholder="简要描述您的学习计划...">{{ plan.description if plan else '' }}</textarea>
+                        </div>
+                        
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label for="start_date" class="form-label">开始日期 <span class="text-danger">*</span></label>
+                                <input type="date" 
+                                       class="form-control" 
+                                       id="start_date" 
+                                       name="start_date"
+                                       value="{{ plan.start_date.strftime('%Y-%m-%d') if plan else '' }}"
+                                       required>
+                            </div>
+                            
+                            <div class="col-md-6">
+                                <label for="end_date" class="form-label">结束日期 <span class="text-danger">*</span></label>
+                                <input type="date" 
+                                       class="form-control" 
+                                       id="end_date" 
+                                       name="end_date"
+                                       value="{{ plan.end_date.strftime('%Y-%m-%d') if plan else '' }}"
+                                       required>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="target_hours" class="form-label">目标学时 <span class="text-danger">*</span></label>
+                            <div class="input-group">
+                                <input type="number" 
+                                       class="form-control" 
+                                       id="target_hours" 
+                                       name="target_hours"
+                                       value="{{ plan.target_hours if plan else '' }}"
+                                       min="1"
+                                       step="0.5"
+                                       required
+                                       placeholder="例如: 20">
+                                <span class="input-group-text">小时</span>
+                            </div>
+                            <small class="text-muted">设置您期望完成的总学时数</small>
+                        </div>
+                        
+                        {% if plan %}
+                        <div class="mb-3">
+                            <label for="status" class="form-label">状态</label>
+                            <select class="form-select" id="status" name="status">
+                                <option value="active" {% if plan.status == 'active' %}selected{% endif %}>
+                                    <i class="bi bi-play-circle"></i> 进行中
+                                </option>
+                                <option value="paused" {% if plan.status == 'paused' %}selected{% endif %}>
+                                    <i class="bi bi-pause-circle"></i> 已暂停
+                                </option>
+                                <option value="completed" {% if plan.status == 'completed' %}selected{% endif %}>
+                                    <i class="bi bi-check-circle"></i> 已完成
+                                </option>
+                            </select>
+                        </div>
+                        {% endif %}
+                        
+                        <div class="d-flex gap-2 mt-4">
+                            <button type="submit" class="btn btn-primary flex-fill">
+                                <i class="bi bi-{% if plan %}save{% else %}plus-circle{% endif %} me-1"></i>
+                                {% if plan %}保存修改{% else %}创建计划{% endif %}
+                            </button>
+                            <a href="{{ url_for('stats.plan_list') }}" class="btn btn-outline-secondary">
+                                <i class="bi bi-x-circle me-1"></i>取消
+                            </a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            
+            {% if plan %}
+            <div class="card mt-3">
+                <div class="card-body">
+                    <h6 class="card-title">计划统计</h6>
+                    <div class="row text-center">
+                        <div class="col-4">
+                            <div class="text-muted small">创建时间</div>
+                            <div class="fw-bold">{{ plan.created_at.strftime('%Y-%m-%d') }}</div>
+                        </div>
+                        <div class="col-4">
+                            <div class="text-muted small">已完成</div>
+                            <div class="fw-bold text-primary">{{ plan.completed_hours or 0 }} h</div>
+                        </div>
+                        <div class="col-4">
+                            <div class="text-muted small">进度</div>
+                            <div class="fw-bold text-success">{{ plan.progress or 0 }}%</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<script>
+// 自动设置结束日期
+document.getElementById('start_date').addEventListener('change', function() {
+    const startDate = new Date(this.value);
+    const endDateInput = document.getElementById('end_date');
+    
+    if (!endDateInput.value) {
+        // 默认设置为30天后
+        const endDate = new Date(startDate);
+        endDate.setDate(endDate.getDate() + 30);
+        endDateInput.value = endDate.toISOString().split('T')[0];
+    }
+});
+
+// 验证结束日期不早于开始日期
+document.getElementById('end_date').addEventListener('change', function() {
+    const startDate = new Date(document.getElementById('start_date').value);
+    const endDate = new Date(this.value);
+    
+    if (endDate < startDate) {
+        alert('结束日期不能早于开始日期!');
+        this.value = '';
+    }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,273 @@
+{% extends "base.html" %}
+
+{% block title %}首页 - {{ app_name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* 紧凑布局 */
+    .px-4 { padding-left: 1rem !important; padding-right: 1rem !important; }
+    .py-5 { padding-top: 1.5rem !important; padding-bottom: 1.5rem !important; }
+    .my-5 { margin-top: 1rem !important; margin-bottom: 1rem !important; }
+    .py-4 { padding-top: 1rem !important; padding-bottom: 1rem !important; }
+    h1.display-5 { font-size: 2rem; margin-bottom: 0.5rem !important; }
+    h2 { font-size: 1.3rem; margin-bottom: 0.5rem !important; }
+    h3.fs-2 { font-size: 1.1rem !important; }
+    .lead { font-size: 1rem; margin-bottom: 1rem !important; }
+    .card { margin-bottom: 8px !important; }
+    .card-body { padding: 10px 12px !important; }
+    .card-img-top, .card-img-placeholder { height: 130px !important; }
+    .icon-square { width: 2.5rem !important; height: 2.5rem !important; }
+    .row.g-4 { --bs-gutter-y: 12px !important; }
+    
+    /* 精选视频卡片悬停效果 */
+    .hover-card {
+        transition: all 0.2s ease;
+        cursor: pointer;
+    }
+    
+    .hover-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 0.3rem 0.6rem rgba(0, 0, 0, 0.12) !important;
+    }
+    
+    .hover-card img,
+    .hover-card .card-img-top {
+        transition: all 0.2s ease;
+    }
+    
+    .hover-card:hover img,
+    .hover-card:hover .card-img-top {
+        transform: scale(1.03);
+        overflow: hidden;
+    }
+    
+    .card-img-top {
+        border-top-left-radius: calc(0.25rem - 1px);
+        border-top-right-radius: calc(0.25rem - 1px);
+    }
+    
+    /* 渐变背景 */
+    .bg-gradient {
+        position: relative;
+        overflow: hidden;
+    }
+    
+    .bg-gradient::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        opacity: 0.9;
+        transition: opacity 0.2s ease;
+    }
+    
+    .bg-gradient:hover::before {
+        opacity: 1;
+    }
+    
+    /* 文字截断 */
+    .text-truncate {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- 英雄区域 -->
+<div class="px-4 py-5 my-5 text-center">
+    <i class="bi bi-book-half display-4 text-primary mb-2"></i>
+    <h1 class="display-5 fw-bold">智能学习伙伴系统</h1>
+    <div class="col-lg-8 mx-auto">
+        <p class="lead mb-3">
+            结合AI技术的智能学习平台,帮助您高效管理学习资源、记录学习笔记、追踪学习进度。
+        </p>
+        <div class="d-grid gap-2 d-sm-flex justify-content-sm-center">
+            <a href="{{ url_for('auth.register') }}" class="btn btn-primary btn-sm px-4">
+                立即注册
+            </a>
+            <a href="{{ url_for('auth.login') }}" class="btn btn-outline-secondary btn-sm px-4">
+                登录
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- 精选视频展示 -->
+{% if featured_videos %}
+<div class="container px-4 py-4">
+    <h2 class="pb-2 border-bottom">
+        <i class="bi bi-star-fill text-warning"></i> 精选视频
+    </h2>
+    
+    <div class="row g-3 py-3">
+        {% for video in featured_videos %}
+        <div class="col-md-3 col-sm-6">
+            <div class="card h-100 shadow-sm hover-card">
+                {% if video.thumbnail %}
+                <img src="{{ video.thumbnail }}" 
+                     class="card-img-top" 
+                     alt="{{ video.title }}" 
+                     referrerpolicy="no-referrer"
+                     style="cursor: pointer;"
+                     onclick="window.location.href='{{ url_for('auth.login') }}'">
+                {% else %}
+                <div class="card-img-top bg-gradient d-flex align-items-center justify-content-center" 
+                     style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); cursor: pointer;"
+                     onclick="window.location.href='{{ url_for('auth.login') }}'">
+                    <i class="bi bi-play-circle-fill" style="font-size: 3rem; color: rgba(255,255,255,0.9);"></i>
+                </div>
+                {% endif %}
+                
+                <div class="card-body d-flex flex-column">
+                    <h6 class="card-title text-truncate" title="{{ video.title }}">
+                        {{ video.title }}
+                    </h6>
+                    
+                    {% if video.description %}
+                    <p class="card-text text-muted small flex-grow-1" style="font-size: 0.8rem;">
+                        {{ video.description[:50] }}{% if video.description|length > 50 %}...{% endif %}
+                    </p>
+                    {% endif %}
+                    
+                    <div class="mt-auto">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="badge bg-primary">{{ video.platform or '视频' }}</span>
+                            <small class="text-muted" style="font-size: 0.75rem;">
+                                <i class="bi bi-clock"></i> 
+                                {{ video.created_at.strftime('%m-%d') if video.created_at else '最新' }}
+                            </small>
+                        </div>
+                        
+                        <a href="{{ url_for('auth.login') }}" class="btn btn-outline-primary btn-sm w-100">
+                            <i class="bi bi-play-circle"></i> 立即观看
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    
+    <div class="text-center mt-3">
+        <a href="{{ url_for('auth.register') }}" class="btn btn-primary">
+            <i class="bi bi-person-plus"></i> 注册查看更多
+        </a>
+    </div>
+</div>
+{% endif %}
+
+<!-- 功能特性 -->
+<div class="container px-4 py-4">
+    <h2 class="pb-2 border-bottom">核心功能</h2>
+    
+    <div class="row g-3 py-3 row-cols-1 row-cols-lg-3">
+        <div class="col d-flex align-items-start">
+            <div class="icon-square text-bg-primary d-inline-flex align-items-center justify-content-center fs-5 flex-shrink-0 me-3">
+                <i class="bi bi-camera-video"></i>
+            </div>
+            <div>
+                <h3 class="fs-2">视频资源管理</h3>
+                <p style="font-size: 0.9rem;">支持多平台视频抓取,智能分类管理。</p>
+            </div>
+        </div>
+        
+        <div class="col d-flex align-items-start">
+            <div class="icon-square text-bg-success d-inline-flex align-items-center justify-content-center fs-5 flex-shrink-0 me-3">
+                <i class="bi bi-robot"></i>
+            </div>
+            <div>
+                <h3 class="fs-2">AI学习助手</h3>
+                <p style="font-size: 0.9rem;">智能问答、笔记总结、知识点提取。</p>
+            </div>
+        </div>
+        
+        <div class="col d-flex align-items-start">
+            <div class="icon-square text-bg-warning d-inline-flex align-items-center justify-content-center fs-5 flex-shrink-0 me-3">
+                <i class="bi bi-journal-text"></i>
+            </div>
+            <div>
+                <h3 class="fs-2">智能笔记系统</h3>
+                <p style="font-size: 0.9rem;">支持Markdown,AI自动摘要。</p>
+            </div>
+        </div>
+        
+        <div class="col d-flex align-items-start">
+            <div class="icon-square text-bg-danger d-inline-flex align-items-center justify-content-center fs-5 flex-shrink-0 me-3">
+                <i class="bi bi-calendar-check"></i>
+            </div>
+            <div>
+                <h3 class="fs-2">学习计划追踪</h3>
+                <p style="font-size: 0.9rem;">制定目标,追踪进度,可视化数据。</p>
+            </div>
+        </div>
+        
+        <div class="col d-flex align-items-start">
+            <div class="icon-square text-bg-info d-inline-flex align-items-center justify-content-center fs-5 flex-shrink-0 me-3">
+                <i class="bi bi-bar-chart"></i>
+            </div>
+            <div>
+                <h3 class="fs-2">数据统计分析</h3>
+                <p style="font-size: 0.9rem;">学习时长统计、分类分布、进度分析。</p>
+            </div>
+        </div>
+        
+        <div class="col d-flex align-items-start">
+            <div class="icon-square text-bg-secondary d-inline-flex align-items-center justify-content-center fs-5 flex-shrink-0 me-3">
+                <i class="bi bi-people"></i>
+            </div>
+            <div>
+                <h3 class="fs-2">学习社区</h3>
+                <p style="font-size: 0.9rem;">分享笔记,交流心得,共同进步。</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 技术栈 -->
+<div class="container px-4 py-4">
+    <h2 class="pb-2 border-bottom">技术栈</h2>
+    <div class="row g-3 py-3">
+        <div class="col-md-3">
+            <div class="card h-100">
+                <div class="card-body text-center">
+                    <i class="bi bi-hdd-network display-5 text-primary"></i>
+                    <h5 class="card-title mt-2" style="font-size: 1rem;">后端</h5>
+                    <p class="card-text" style="font-size: 0.85rem;">Python Flask<br>MySQL数据库</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card h-100">
+                <div class="card-body text-center">
+                    <i class="bi bi-palette display-5 text-success"></i>
+                    <h5 class="card-title mt-2" style="font-size: 1rem;">前端</h5>
+                    <p class="card-text" style="font-size: 0.85rem;">Bootstrap 5<br>JavaScript</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card h-100">
+                <div class="card-body text-center">
+                    <i class="bi bi-cpu display-5 text-warning"></i>
+                    <h5 class="card-title mt-2" style="font-size: 1rem;">AI集成</h5>
+                    <p class="card-text" style="font-size: 0.85rem;">OpenAI API<br>智能分析</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card h-100">
+                <div class="card-body text-center">
+                    <i class="bi bi-download display-5 text-danger"></i>
+                    <h5 class="card-title mt-2" style="font-size: 1rem;">视频抓取</h5>
+                    <p class="card-text" style="font-size: 0.85rem;">yt-dlp<br>多平台支持</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
