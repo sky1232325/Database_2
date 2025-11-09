@@ -170,20 +170,36 @@ class BilibiliService:
                 ]
             }
         """
+        # 🔧 修复B站412错误：添加完整的请求头模拟真实浏览器
+        common_opts = {
+            'quiet': True,
+            'no_warnings': True,
+            'skip_download': True,
+            # 添加请求头防止B站反爬
+            'http_headers': {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                'Referer': 'https://www.bilibili.com/',
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+                'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+                'Accept-Encoding': 'gzip, deflate, br',
+                'Connection': 'keep-alive',
+                'Upgrade-Insecure-Requests': '1',
+                'Sec-Fetch-Dest': 'document',
+                'Sec-Fetch-Mode': 'navigate',
+                'Sec-Fetch-Site': 'none',
+            },
+        }
+        
         # 根据模式选择不同的配置
         if use_fast_mode:
             ydl_opts = {
-                'quiet': True,
-                'no_warnings': True,
+                **common_opts,
                 'extract_flat': 'in_playlist',  # 快速模式
-                'skip_download': True,
             }
         else:
             ydl_opts = {
-                'quiet': True,
-                'no_warnings': True,
+                **common_opts,
                 'extract_flat': False,  # 完整模式,提取所有信息
-                'skip_download': True,
             }
         
         try:
