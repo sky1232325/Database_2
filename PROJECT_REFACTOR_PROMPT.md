@@ -42,6 +42,8 @@
 
 ## 📊 核心功能模块
 
+> **共19个功能模块** (14个基础模块 + 5个增强模块)
+
 ### 1. 用户认证模块 🔐
 **功能点**:
 - 用户注册/登录 (JWT Token认证)
@@ -417,6 +419,680 @@
 
 ---
 
+### 15. 番茄钟专注模块 🍅
+**功能点**:
+- **番茄工作法**:
+  - 25分钟工作+5分钟休息的经典番茄钟
+  - 自定义工作和休息时长
+  - 番茄钟任务关联 (关联视频、笔记、题目)
+  - 番茄钟计时器 (倒计时显示)
+  - 声音和桌面通知提醒
+- **专注模式**:
+  - 专注模式自动屏蔽通知
+  - 网站过滤 (可选,浏览器扩展)
+  - 全屏专注界面
+  - 专注期间禁止离开页面
+- **白噪音背景音**:
+  - 多种白噪音选择 (雨声、咖啡厅、森林、海浪、钢琴)
+  - 音量调节
+  - 自定义音频上传
+  - 混音功能 (同时播放多种声音)
+- **统计和成就**:
+  - 每日/每周/每月番茄钟完成数统计
+  - 专注时长排行榜
+  - 番茄钟相关成就 (完成N个番茄钟)
+  - 连续专注天数记录
+  - 中断次数统计和分析
+
+**数据库表**:
+```sql
+CREATE TABLE pomodoro_sessions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL COMMENT '用户ID',
+    task_name VARCHAR(255) COMMENT '任务名称',
+    task_type VARCHAR(50) COMMENT '任务类型(video/note/question/custom)',
+    task_id INT COMMENT '关联任务ID',
+    duration INT DEFAULT 25 COMMENT '时长(分钟)',
+    status VARCHAR(20) NOT NULL COMMENT 'working/break/completed/interrupted',
+    started_at TIMESTAMP COMMENT '开始时间',
+    completed_at TIMESTAMP COMMENT '完成时间',
+    interruption_count INT DEFAULT 0 COMMENT '中断次数',
+    white_noise VARCHAR(50) COMMENT '白噪音类型',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_user_id (user_id),
+    INDEX idx_status (status),
+    INDEX idx_started_at (started_at),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='番茄钟会话表';
+
+CREATE TABLE pomodoro_statistics (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL COMMENT '用户ID',
+    stat_date DATE NOT NULL COMMENT '统计日期',
+    completed_count INT DEFAULT 0 COMMENT '完成的番茄钟数',
+    interrupted_count INT DEFAULT 0 COMMENT '中断的番茄钟数',
+    total_focus_time INT DEFAULT 0 COMMENT '总专注时长(分钟)',
+    continuous_days INT DEFAULT 0 COMMENT '连续使用天数',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_user_date (user_id, stat_date),
+    INDEX idx_user_id (user_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='番茄钟统计表';
+```
+
+**新增API**:
+- POST /api/pomodoro/start - 开始番茄钟
+- POST /api/pomodoro/{id}/pause - 暂停番茄钟
+- POST /api/pomodoro/{id}/resume - 恢复番茄钟
+- POST /api/pomodoro/{id}/complete - 完成番茄钟
+- POST /api/pomodoro/{id}/interrupt - 中断番茄钟
+- GET /api/pomodoro/current - 获取当前进行中的番茄钟
+- GET /api/pomodoro/history - 获取历史记录
+- GET /api/pomodoro/statistics - 获取统计数据
+- GET /api/pomodoro/ranking - 获取排行榜
+- GET /api/pomodoro/white-noises - 获取白噪音列表
+
+---
+
+### 16. 导出功能模块 📤
+**功能点**:
+- **笔记导出**:
+  - 导出为PDF (保留Markdown格式和样式)
+  - 导出为Word文档 (.docx)
+  - 导出为Markdown原文件 (.md)
+  - 导出为HTML (可在浏览器查看)
+  - 导出为纯文本 (.txt)
+  - 支持图片内嵌或外链
+  - 自定义导出封面和水印
+- **学习报告导出**:
+  - 生成学习报告PDF (包含图表和数据分析)
+  - 自定义报告时间范围 (日/周/月/年/自定义)
+  - 包含学习时长、视频观看、笔记数量等统计
+  - ECharts图表转为高清图片嵌入
+  - 学习趋势分析和建议
+  - 成就展示
+- **错题集导出**:
+  - 导出错题集为PDF (适合打印)
+  - 按知识点分类导出
+  - 按难度分类导出
+  - 包含题目、答案、解析
+  - 自定义题目顺序和排版
+  - 错题统计图表
+- **批量导出**:
+  - 批量导出多篇笔记
+  - 批量导出视频列表
+  - 打包导出为ZIP文件
+  - 支持选择导出格式
+- **自定义模板**:
+  - 提供多种导出模板 (学术、简约、彩色等)
+  - 自定义模板样式 (字体、颜色、布局)
+  - 模板预览功能
+  - 保存常用模板
+
+**数据库表**:
+```sql
+CREATE TABLE export_tasks (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL COMMENT '用户ID',
+    export_type VARCHAR(50) NOT NULL COMMENT '导出类型(note/report/questions/batch)',
+    export_format VARCHAR(20) NOT NULL COMMENT '导出格式(pdf/word/md/html/txt)',
+    content_ids JSON COMMENT '导出内容ID列表',
+    template_id INT COMMENT '模板ID',
+    status VARCHAR(20) DEFAULT 'pending' COMMENT '状态(pending/processing/completed/failed)',
+    file_path VARCHAR(1024) COMMENT '导出文件路径',
+    file_size INT COMMENT '文件大小(字节)',
+    error_message TEXT COMMENT '错误信息',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    completed_at TIMESTAMP COMMENT '完成时间',
+    INDEX idx_user_id (user_id),
+    INDEX idx_status (status),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='导出任务表';
+
+CREATE TABLE export_templates (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL COMMENT '模板名称',
+    type VARCHAR(50) NOT NULL COMMENT '适用类型(note/report/questions)',
+    preview_url VARCHAR(1024) COMMENT '预览图URL',
+    style_config JSON COMMENT '样式配置',
+    is_default BOOLEAN DEFAULT FALSE COMMENT '是否默认模板',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='导出模板表';
+```
+
+**新增API**:
+- POST /api/export/note/{id} - 导出单个笔记
+- POST /api/export/notes/batch - 批量导出笔记
+- POST /api/export/report - 导出学习报告
+- POST /api/export/questions - 导出错题集
+- GET /api/export/tasks - 获取导出任务列表
+- GET /api/export/tasks/{id} - 获取任务详情
+- GET /api/export/tasks/{id}/download - 下载导出文件
+- DELETE /api/export/tasks/{id} - 删除导出任务
+- GET /api/export/templates - 获取模板列表
+- GET /api/export/templates/{id} - 获取模板详情
+
+---
+
+### 17. 游戏化增强模块 🎮
+**功能点**:
+- **每日签到系统**:
+  - 每日签到奖励 (经验值+虚拟货币)
+  - 连续签到额外奖励 (7天、30天、100天)
+  - 补签功能 (消耗虚拟货币)
+  - 签到日历展示
+  - 签到排行榜
+- **每日任务系统**:
+  - 每日刷新的任务列表
+  - 任务类型多样化:
+    - 学习X分钟
+    - 观看X个视频
+    - 创建X条笔记
+    - 完成X个番茄钟
+    - 练习X道题目
+    - 分享X次内容
+  - 任务进度实时更新
+  - 任务完成奖励
+  - 每周挑战任务 (高额奖励)
+- **虚拟货币系统**:
+  - 金币 (通过任务、签到、学习获得)
+  - 学分 (通过成就、排名获得)
+  - 货币用途:
+    - 补签
+    - 购买模板
+    - 解锁特殊功能
+    - 兑换实物奖品 (可选)
+- **排行榜系统**:
+  - 学习时长排行榜 (日/周/月/总)
+  - 经验值排行榜
+  - 番茄钟排行榜
+  - 笔记数量排行榜
+  - 答题正确率排行榜
+  - 连续学习天数排行榜
+  - 实时更新
+  - 排名变化提醒
+- **学习宠物养成** (可选):
+  - 虚拟宠物系统
+  - 学习时间可喂养宠物
+  - 宠物成长和进化
+  - 宠物互动 (喂食、玩耍)
+  - 宠物商店 (购买装饰、食物)
+- **好友PK系统**:
+  - 添加学习好友
+  - 发起学习PK挑战
+  - 实时PK进度展示
+  - PK结果奖励
+  - PK历史记录
+
+**数据库表**:
+```sql
+CREATE TABLE check_in_records (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL COMMENT '用户ID',
+    check_in_date DATE NOT NULL COMMENT '签到日期',
+    continuous_days INT DEFAULT 1 COMMENT '连续签到天数',
+    reward_exp INT DEFAULT 0 COMMENT '奖励经验值',
+    reward_coins INT DEFAULT 0 COMMENT '奖励金币',
+    is_补签 BOOLEAN DEFAULT FALSE COMMENT '是否补签',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_user_date (user_id, check_in_date),
+    INDEX idx_user_id (user_id),
+    INDEX idx_check_in_date (check_in_date),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='签到记录表';
+
+CREATE TABLE daily_tasks (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL COMMENT '任务名称',
+    description TEXT COMMENT '任务描述',
+    task_type VARCHAR(50) NOT NULL COMMENT '任务类型',
+    requirement JSON NOT NULL COMMENT '完成条件(JSON格式)',
+    reward_exp INT DEFAULT 0 COMMENT '奖励经验值',
+    reward_coins INT DEFAULT 0 COMMENT '奖励金币',
+    valid_date DATE COMMENT '有效日期(NULL表示每日任务)',
+    is_weekly BOOLEAN DEFAULT FALSE COMMENT '是否周任务',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_valid_date (valid_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='每日任务表';
+
+CREATE TABLE user_daily_tasks (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL COMMENT '用户ID',
+    task_id INT NOT NULL COMMENT '任务ID',
+    progress INT DEFAULT 0 COMMENT '当前进度',
+    target INT NOT NULL COMMENT '目标值',
+    is_completed BOOLEAN DEFAULT FALSE COMMENT '是否完成',
+    completed_at TIMESTAMP COMMENT '完成时间',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_user_id (user_id),
+    INDEX idx_task_id (task_id),
+    INDEX idx_is_completed (is_completed),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (task_id) REFERENCES daily_tasks(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户任务进度表';
+
+CREATE TABLE user_wallet (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL UNIQUE COMMENT '用户ID',
+    coins INT DEFAULT 0 COMMENT '金币',
+    points INT DEFAULT 0 COMMENT '学分',
+    total_earned_coins INT DEFAULT 0 COMMENT '累计获得金币',
+    total_spent_coins INT DEFAULT 0 COMMENT '累计消费金币',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_user_id (user_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户钱包表';
+
+CREATE TABLE wallet_transactions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL COMMENT '用户ID',
+    transaction_type VARCHAR(50) NOT NULL COMMENT '交易类型',
+    amount INT NOT NULL COMMENT '金额(正数为收入,负数为支出)',
+    balance_after INT NOT NULL COMMENT '交易后余额',
+    description VARCHAR(255) COMMENT '描述',
+    related_id INT COMMENT '关联ID',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_user_id (user_id),
+    INDEX idx_transaction_type (transaction_type),
+    INDEX idx_created_at (created_at),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='钱包交易记录表';
+
+CREATE TABLE leaderboards (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL COMMENT '用户ID',
+    board_type VARCHAR(50) NOT NULL COMMENT '排行榜类型',
+    period VARCHAR(20) NOT NULL COMMENT '周期(daily/weekly/monthly/all)',
+    score BIGINT NOT NULL COMMENT '分数',
+    rank INT COMMENT '排名',
+    period_date DATE COMMENT '周期日期',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_user_board_period (user_id, board_type, period, period_date),
+    INDEX idx_board_rank (board_type, period, period_date, rank),
+    INDEX idx_user_id (user_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='排行榜表';
+```
+
+**新增API**:
+- POST /api/checkin - 每日签到
+- POST /api/checkin/补签 - 补签
+- GET /api/checkin/calendar - 获取签到日历
+- GET /api/tasks/daily - 获取每日任务
+- GET /api/tasks/weekly - 获取每周任务
+- POST /api/tasks/{id}/claim - 领取任务奖励
+- GET /api/wallet/balance - 获取钱包余额
+- GET /api/wallet/transactions - 获取交易记录
+- GET /api/leaderboard/{type} - 获取排行榜
+- GET /api/leaderboard/my-rank - 获取我的排名
+
+---
+
+### 18. AI学习路径规划模块 🤖
+**功能点**:
+- **智能路径生成**:
+  - 根据用户学习目标自动生成学习路径
+  - 基于用户学习历史推荐下一步内容
+  - 考虑知识依赖关系 (前置知识)
+  - 估算学习时长和完成时间
+  - 难度梯度合理分布
+- **个性化推荐**:
+  - 基于协同过滤推荐视频
+  - 基于内容推荐相关笔记
+  - 基于学习进度推荐题目
+  - 推荐理由说明
+  - 推荐置信度显示
+- **知识图谱**:
+  - 构建知识点关联图
+  - 可视化知识点依赖关系
+  - 知识点掌握度评估
+  - 薄弱知识点识别
+  - 知识体系完整性分析
+- **学习路径管理**:
+  - 创建自定义学习路径
+  - 路径模板 (考研、编程、语言学习等)
+  - 路径节点 (视频、笔记、文档、题目)
+  - 路径进度追踪
+  - 路径完成度可视化
+  - 路径调整和优化
+  - 路径分享和复制
+- **智能建议**:
+  - 每日学习建议
+  - 最佳学习时间推荐
+  - 学习方法指导
+  - 复习提醒
+  - 学习瓶颈分析
+
+**数据库表**:
+```sql
+CREATE TABLE learning_paths (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT COMMENT '用户ID(NULL表示公共模板)',
+    name VARCHAR(200) NOT NULL COMMENT '路径名称',
+    description TEXT COMMENT '路径描述',
+    category VARCHAR(50) COMMENT '分类',
+    difficulty INT DEFAULT 1 COMMENT '难度(1-5)',
+    estimated_hours INT COMMENT '预计学时',
+    is_template BOOLEAN DEFAULT FALSE COMMENT '是否模板',
+    is_public BOOLEAN DEFAULT FALSE COMMENT '是否公开',
+    fork_count INT DEFAULT 0 COMMENT '复制次数',
+    completion_count INT DEFAULT 0 COMMENT '完成人数',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_user_id (user_id),
+    INDEX idx_category (category),
+    INDEX idx_is_template (is_template),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='学习路径表';
+
+CREATE TABLE path_nodes (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    path_id INT NOT NULL COMMENT '路径ID',
+    node_type VARCHAR(50) NOT NULL COMMENT '节点类型(video/note/document/question/custom)',
+    node_id INT COMMENT '关联内容ID',
+    title VARCHAR(255) NOT NULL COMMENT '节点标题',
+    description TEXT COMMENT '节点描述',
+    sequence INT NOT NULL COMMENT '顺序',
+    estimated_minutes INT COMMENT '预计学习时长(分钟)',
+    prerequisites JSON COMMENT '前置节点ID列表',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_path_id (path_id),
+    INDEX idx_sequence (sequence),
+    FOREIGN KEY (path_id) REFERENCES learning_paths(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='路径节点表';
+
+CREATE TABLE user_path_progress (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL COMMENT '用户ID',
+    path_id INT NOT NULL COMMENT '路径ID',
+    current_node_id INT COMMENT '当前节点ID',
+    completed_nodes JSON COMMENT '已完成节点ID列表',
+    progress_percentage INT DEFAULT 0 COMMENT '完成百分比',
+    started_at TIMESTAMP COMMENT '开始时间',
+    last_study_at TIMESTAMP COMMENT '最后学习时间',
+    completed_at TIMESTAMP COMMENT '完成时间',
+    total_study_time INT DEFAULT 0 COMMENT '总学习时长(分钟)',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_user_path (user_id, path_id),
+    INDEX idx_user_id (user_id),
+    INDEX idx_path_id (path_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (path_id) REFERENCES learning_paths(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户路径进度表';
+
+CREATE TABLE knowledge_graph (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(200) NOT NULL COMMENT '知识点名称',
+    category VARCHAR(50) COMMENT '分类',
+    description TEXT COMMENT '描述',
+    difficulty INT DEFAULT 1 COMMENT '难度',
+    prerequisites JSON COMMENT '前置知识点ID列表',
+    related_resources JSON COMMENT '关联资源(视频、笔记等)',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_name (name),
+    INDEX idx_category (category)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='知识图谱表';
+
+CREATE TABLE user_knowledge_mastery (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL COMMENT '用户ID',
+    knowledge_id INT NOT NULL COMMENT '知识点ID',
+    mastery_level INT DEFAULT 0 COMMENT '掌握程度(0-100)',
+    study_count INT DEFAULT 0 COMMENT '学习次数',
+    last_study_at TIMESTAMP COMMENT '最后学习时间',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_user_knowledge (user_id, knowledge_id),
+    INDEX idx_user_id (user_id),
+    INDEX idx_knowledge_id (knowledge_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (knowledge_id) REFERENCES knowledge_graph(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户知识掌握度表';
+```
+
+**新增API**:
+- POST /api/learning-path/generate - AI生成学习路径
+- GET /api/learning-path/templates - 获取路径模板
+- GET /api/learning-path/{id} - 获取路径详情
+- POST /api/learning-path - 创建学习路径
+- PUT /api/learning-path/{id} - 更新路径
+- DELETE /api/learning-path/{id} - 删除路径
+- POST /api/learning-path/{id}/fork - 复制路径
+- POST /api/learning-path/{id}/start - 开始学习路径
+- PUT /api/learning-path/{id}/progress - 更新进度
+- POST /api/learning-path/{id}/complete-node - 完成节点
+- GET /api/learning-path/{id}/next-node - 获取下一个节点
+- GET /api/recommend/videos - 推荐视频
+- GET /api/recommend/notes - 推荐笔记
+- GET /api/recommend/daily - 每日推荐
+- GET /api/knowledge-graph - 获取知识图谱
+- GET /api/knowledge-graph/mastery - 获取掌握度分析
+- GET /api/ai/learning-advice - 获取AI学习建议
+
+---
+
+### 19. 学习小组模块 👨‍👩‍👧‍👦
+**功能点**:
+- **小组管理**:
+  - 创建学习小组
+  - 加入小组 (公开/邀请码/申请审核)
+  - 小组信息编辑 (名称、描述、封面)
+  - 成员管理 (邀请、移除、角色分配)
+  - 角色权限 (管理员、老师、成员)
+  - 小组解散
+- **小组资源库**:
+  - 共享视频资源
+  - 共享笔记资源
+  - 共享文档资源
+  - 共享学习路径
+  - 资源分类和标签
+  - 资源搜索和筛选
+  - 资源收藏
+  - 资源下载统计
+- **小组讨论区**:
+  - 发布讨论话题
+  - 话题分类 (问答、分享、讨论)
+  - 回复和评论
+  - @提醒成员
+  - 话题置顶和加精
+  - 话题搜索
+  - 热门话题
+- **小组作业/任务**:
+  - 发布作业任务
+  - 任务类型 (视频观看、笔记提交、题目练习)
+  - 任务截止时间
+  - 任务提交
+  - 作业批改和评分
+  - 作业统计
+- **小组统计**:
+  - 成员学习时长排行
+  - 成员活跃度排行
+  - 小组学习数据统计
+  - 成员进度对比
+  - 小组学习报告
+- **小组活动**:
+  - 创建小组活动
+  - 活动报名
+  - 活动签到
+  - 活动提醒
+  - 活动总结
+
+**数据库表**:
+```sql
+CREATE TABLE study_groups (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) NOT NULL COMMENT '小组名称',
+    description TEXT COMMENT '小组描述',
+    cover_url VARCHAR(1024) COMMENT '封面URL',
+    creator_id INT NOT NULL COMMENT '创建者ID',
+    member_count INT DEFAULT 0 COMMENT '成员数量',
+    max_members INT DEFAULT 100 COMMENT '最大成员数',
+    is_public BOOLEAN DEFAULT TRUE COMMENT '是否公开',
+    join_mode VARCHAR(20) DEFAULT 'free' COMMENT '加入方式(free/invite/approval)',
+    invite_code VARCHAR(20) UNIQUE COMMENT '邀请码',
+    category VARCHAR(50) COMMENT '分类',
+    tags VARCHAR(500) COMMENT '标签',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_creator_id (creator_id),
+    INDEX idx_category (category),
+    INDEX idx_is_public (is_public),
+    FOREIGN KEY (creator_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='学习小组表';
+
+CREATE TABLE group_members (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    group_id INT NOT NULL COMMENT '小组ID',
+    user_id INT NOT NULL COMMENT '用户ID',
+    role VARCHAR(20) DEFAULT 'member' COMMENT '角色(admin/teacher/member)',
+    status VARCHAR(20) DEFAULT 'active' COMMENT '状态(active/pending/banned)',
+    joined_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_group_user (group_id, user_id),
+    INDEX idx_group_id (group_id),
+    INDEX idx_user_id (user_id),
+    INDEX idx_role (role),
+    FOREIGN KEY (group_id) REFERENCES study_groups(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='小组成员表';
+
+CREATE TABLE group_resources (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    group_id INT NOT NULL COMMENT '小组ID',
+    user_id INT NOT NULL COMMENT '分享者ID',
+    resource_type VARCHAR(50) NOT NULL COMMENT '资源类型(video/note/document/path)',
+    resource_id INT NOT NULL COMMENT '资源ID',
+    title VARCHAR(255) NOT NULL COMMENT '资源标题',
+    description TEXT COMMENT '描述',
+    tags VARCHAR(500) COMMENT '标签',
+    download_count INT DEFAULT 0 COMMENT '下载次数',
+    like_count INT DEFAULT 0 COMMENT '点赞数',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_group_id (group_id),
+    INDEX idx_user_id (user_id),
+    INDEX idx_resource_type (resource_type),
+    FOREIGN KEY (group_id) REFERENCES study_groups(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='小组资源表';
+
+CREATE TABLE group_discussions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    group_id INT NOT NULL COMMENT '小组ID',
+    user_id INT NOT NULL COMMENT '发布者ID',
+    title VARCHAR(255) NOT NULL COMMENT '话题标题',
+    content TEXT NOT NULL COMMENT '话题内容',
+    topic_type VARCHAR(50) DEFAULT 'discussion' COMMENT '话题类型(question/share/discussion)',
+    is_pinned BOOLEAN DEFAULT FALSE COMMENT '是否置顶',
+    is_featured BOOLEAN DEFAULT FALSE COMMENT '是否加精',
+    view_count INT DEFAULT 0 COMMENT '浏览次数',
+    reply_count INT DEFAULT 0 COMMENT '回复数',
+    like_count INT DEFAULT 0 COMMENT '点赞数',
+    last_reply_at TIMESTAMP COMMENT '最后回复时间',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_group_id (group_id),
+    INDEX idx_user_id (user_id),
+    INDEX idx_is_pinned (is_pinned),
+    INDEX idx_last_reply_at (last_reply_at),
+    FOREIGN KEY (group_id) REFERENCES study_groups(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='小组讨论表';
+
+CREATE TABLE group_discussion_replies (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    discussion_id INT NOT NULL COMMENT '讨论ID',
+    user_id INT NOT NULL COMMENT '回复者ID',
+    content TEXT NOT NULL COMMENT '回复内容',
+    parent_reply_id INT COMMENT '父回复ID',
+    mentioned_user_ids JSON COMMENT '提及的用户ID列表',
+    like_count INT DEFAULT 0 COMMENT '点赞数',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_discussion_id (discussion_id),
+    INDEX idx_user_id (user_id),
+    INDEX idx_parent_reply_id (parent_reply_id),
+    FOREIGN KEY (discussion_id) REFERENCES group_discussions(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (parent_reply_id) REFERENCES group_discussion_replies(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='讨论回复表';
+
+CREATE TABLE group_assignments (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    group_id INT NOT NULL COMMENT '小组ID',
+    teacher_id INT NOT NULL COMMENT '发布者ID',
+    title VARCHAR(255) NOT NULL COMMENT '作业标题',
+    description TEXT COMMENT '作业描述',
+    assignment_type VARCHAR(50) NOT NULL COMMENT '作业类型',
+    requirements JSON COMMENT '要求(JSON格式)',
+    deadline TIMESTAMP COMMENT '截止时间',
+    total_score INT DEFAULT 100 COMMENT '总分',
+    submission_count INT DEFAULT 0 COMMENT '提交人数',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_group_id (group_id),
+    INDEX idx_teacher_id (teacher_id),
+    INDEX idx_deadline (deadline),
+    FOREIGN KEY (group_id) REFERENCES study_groups(id) ON DELETE CASCADE,
+    FOREIGN KEY (teacher_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='小组作业表';
+
+CREATE TABLE assignment_submissions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    assignment_id INT NOT NULL COMMENT '作业ID',
+    user_id INT NOT NULL COMMENT '提交者ID',
+    content TEXT COMMENT '作业内容',
+    attachments JSON COMMENT '附件列表',
+    score INT COMMENT '得分',
+    feedback TEXT COMMENT '批改反馈',
+    status VARCHAR(20) DEFAULT 'submitted' COMMENT '状态(submitted/graded)',
+    submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    graded_at TIMESTAMP COMMENT '批改时间',
+    UNIQUE KEY uk_assignment_user (assignment_id, user_id),
+    INDEX idx_assignment_id (assignment_id),
+    INDEX idx_user_id (user_id),
+    FOREIGN KEY (assignment_id) REFERENCES group_assignments(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='作业提交表';
+```
+
+**新增API**:
+- POST /api/groups - 创建小组
+- GET /api/groups - 获取小组列表
+- GET /api/groups/{id} - 获取小组详情
+- PUT /api/groups/{id} - 更新小组信息
+- DELETE /api/groups/{id} - 解散小组
+- POST /api/groups/{id}/join - 加入小组
+- POST /api/groups/{id}/leave - 退出小组
+- GET /api/groups/{id}/members - 获取成员列表
+- PUT /api/groups/{id}/members/{userId}/role - 修改成员角色
+- DELETE /api/groups/{id}/members/{userId} - 移除成员
+- GET /api/groups/{id}/resources - 获取资源列表
+- POST /api/groups/{id}/resources - 分享资源
+- DELETE /api/groups/{id}/resources/{resourceId} - 删除资源
+- GET /api/groups/{id}/discussions - 获取讨论列表
+- POST /api/groups/{id}/discussions - 发布讨论
+- GET /api/groups/{id}/discussions/{discussionId} - 获取讨论详情
+- POST /api/groups/{id}/discussions/{discussionId}/reply - 回复讨论
+- GET /api/groups/{id}/assignments - 获取作业列表
+- POST /api/groups/{id}/assignments - 发布作业
+- POST /api/groups/{id}/assignments/{assignmentId}/submit - 提交作业
+- PUT /api/groups/{id}/assignments/{assignmentId}/submissions/{submissionId}/grade - 批改作业
+- GET /api/groups/{id}/statistics - 获取小组统计
+
+---
+
+**支持平台**:
+- iOS App (Swift/SwiftUI)
+- Android App (Kotlin/Jetpack Compose)
+- 微信小程序
+- 支付宝小程序
+- H5移动网页
+
+---
+
 ## 🗄️ 数据库设计
 
 ### 核心数据表结构
@@ -708,7 +1384,12 @@ learning-partner-backend/
 │   │   ├── QuestionController.java
 │   │   ├── AchievementController.java
 │   │   ├── AudioController.java
-│   │   └── NotificationController.java
+│   │   ├── NotificationController.java
+│   │   ├── PomodoroController.java      # 番茄钟控制器
+│   │   ├── ExportController.java        # 导出控制器
+│   │   ├── GamificationController.java  # 游戏化控制器
+│   │   ├── LearningPathController.java  # 学习路径控制器
+│   │   └── GroupController.java         # 学习小组控制器
 │   ├── service/                   # 服务层
 │   │   ├── UserService.java
 │   │   ├── VideoService.java
@@ -725,7 +1406,17 @@ learning-partner-backend/
 │   │   ├── ReviewScheduleService.java
 │   │   ├── AchievementService.java
 │   │   ├── AudioService.java
-│   │   └── PushNotificationService.java
+│   │   ├── PushNotificationService.java
+│   │   ├── PomodoroService.java         # 番茄钟服务
+│   │   ├── ExportService.java           # 导出服务
+│   │   ├── CheckinService.java          # 签到服务
+│   │   ├── TaskService.java             # 任务服务
+│   │   ├── WalletService.java           # 钱包服务
+│   │   ├── LeaderboardService.java      # 排行榜服务
+│   │   ├── LearningPathService.java     # 学习路径服务
+│   │   ├── RecommendService.java        # 推荐服务
+│   │   ├── KnowledgeGraphService.java   # 知识图谱服务
+│   │   └── GroupService.java            # 学习小组服务
 │   ├── mapper/                    # 数据访问层
 │   │   ├── UserMapper.java
 │   │   ├── VideoMapper.java
@@ -780,7 +1471,12 @@ learning-partner-frontend/
 │   │   ├── question.ts
 │   │   ├── achievement.ts
 │   │   ├── audio.ts
-│   │   └── notification.ts
+│   │   ├── notification.ts
+│   │   ├── pomodoro.ts          # 番茄钟API
+│   │   ├── export.ts            # 导出API
+│   │   ├── gamification.ts      # 游戏化API
+│   │   ├── learningPath.ts      # 学习路径API
+│   │   └── group.ts             # 学习小组API
 │   ├── assets/                    # 静态资源
 │   │   ├── images/
 │   │   ├── styles/
@@ -796,7 +1492,13 @@ learning-partner-frontend/
 │   │   ├── DocumentViewer.vue    # 文档预览器
 │   │   ├── QuestionCard.vue      # 题目卡片
 │   │   ├── AchievementBadge.vue  # 成就徽章
-│   │   └── ProgressBar.vue       # 进度条
+│   │   ├── ProgressBar.vue       # 进度条
+│   │   ├── PomodoroTimer.vue     # 番茄钟计时器
+│   │   ├── ExportDialog.vue      # 导出对话框
+│   │   ├── TaskCard.vue          # 任务卡片
+│   │   ├── LeaderboardTable.vue  # 排行榜表格
+│   │   ├── PathTimeline.vue      # 学习路径时间线
+│   │   └── KnowledgeGraph.vue    # 知识图谱组件
 │   ├── views/                     # 页面视图
 │   │   ├── auth/
 │   │   │   ├── Login.vue
@@ -830,6 +1532,24 @@ learning-partner-frontend/
 │   │   │   └── AudioPlayer.vue
 │   │   ├── search/
 │   │   │   └── SearchResult.vue
+│   │   ├── pomodoro/
+│   │   │   └── PomodoroTimer.vue
+│   │   ├── gamification/
+│   │   │   ├── Checkin.vue
+│   │   │   ├── DailyTasks.vue
+│   │   │   ├── Leaderboard.vue
+│   │   │   └── Wallet.vue
+│   │   ├── learning-path/
+│   │   │   ├── PathList.vue
+│   │   │   ├── PathDetail.vue
+│   │   │   ├── PathEditor.vue
+│   │   │   └── KnowledgeGraph.vue
+│   │   ├── group/
+│   │   │   ├── GroupList.vue
+│   │   │   ├── GroupDetail.vue
+│   │   │   ├── GroupDiscussion.vue
+│   │   │   ├── GroupResources.vue
+│   │   │   └── GroupAssignments.vue
 │   │   └── user/
 │   │       ├── Profile.vue
 │   │       ├── Settings.vue
@@ -843,7 +1563,11 @@ learning-partner-frontend/
 │   │   ├── question.ts
 │   │   ├── achievement.ts
 │   │   ├── audio.ts
-│   │   └── search.ts
+│   │   ├── search.ts
+│   │   ├── pomodoro.ts          # 番茄钟状态
+│   │   ├── gamification.ts      # 游戏化状态
+│   │   ├── learningPath.ts      # 学习路径状态
+│   │   └── group.ts             # 学习小组状态
 │   ├── router/                    # 路由配置
 │   │   └── index.ts
 │   ├── utils/                     # 工具函数
@@ -1031,6 +1755,10 @@ learning-partner-frontend/
 13. **错题本页面** - 题目列表、练习模式、统计分析
 14. **成就中心** - 成就列表、进度展示、勋章墙
 15. **音频播放页** - 播放器界面、播放列表、歌词显示
+16. **番茄钟页面** - 计时器、专注模式、白噪音、统计
+17. **任务中心** - 每日任务、签到、排行榜、钱包
+18. **学习路径页** - 路径列表、进度追踪、知识图谱
+19. **学习小组页** - 小组列表、讨论区、资源库、作业
 
 ### 组件要求
 - 视频播放器支持倍速、字幕、全屏、画中画
@@ -1043,6 +1771,11 @@ learning-partner-frontend/
 - 题目卡片支持多种题型展示
 - 搜索组件支持自动补全和历史记录
 - 成就徽章支持动画效果和稀有度标识
+- 番茄钟计时器支持倒计时、声音提醒、暂停恢复
+- 任务卡片支持进度显示、一键领取奖励
+- 学习路径时间线支持拖拽排序、可视化进度
+- 知识图谱支持交互式探索、缩放拖拽
+- 小组讨论支持实时更新、富文本编辑
 
 ### 移动端特殊要求
 - 底部Tab导航 (首页、视频、笔记、社区、我的)
@@ -1416,10 +2149,10 @@ public class ReviewScheduleService {
 
 项目完成后应满足:
 1. ✅ 前后端能够成功启动和运行
-2. ✅ 所有核心功能模块正常工作(14个模块)
-3. ✅ API接口文档完整 (80+个接口)
+2. ✅ 所有核心功能模块正常工作 (**19个模块**)
+3. ✅ API接口文档完整 (**100+个接口**)
 4. ✅ 代码结构清晰、注释完整
-5. ✅ 数据库设计合理 (20+个表)
+5. ✅ 数据库设计合理 (**30+个表**)
 6. ✅ 安全机制完善 (JWT、加密、防护)
 7. ✅ UI界面美观、交互流畅
 8. ✅ 响应式设计支持移动端
@@ -1429,8 +2162,13 @@ public class ReviewScheduleService {
 12. ✅ 音视频播放流畅
 13. ✅ 推送通知正常工作
 14. ✅ 移动端API完整
-15. ✅ 提供完整的部署文档
-16. ✅ 通过基本的功能测试
+15. ✅ **番茄钟专注功能完整** (计时、白噪音、统计)
+16. ✅ **导出功能正常** (PDF、Word、Markdown)
+17. ✅ **游戏化元素完整** (签到、任务、排行榜)
+18. ✅ **AI学习路径推荐准确** (知识图谱、路径规划)
+19. ✅ **学习小组功能完整** (讨论、资源、作业)
+20. ✅ 提供完整的部署文档
+21. ✅ 通过基本的功能测试
 
 ---
 
@@ -1458,7 +2196,7 @@ public class ReviewScheduleService {
 - **学校**: 武汉科技大学
 - **学院**: 计算机科学与技术学院
 - **课程**: 数据库系统课程设计
-- **版本**: v3.0 (Vue3 + Spring Boot 重构版)
+- **版本**: v3.1 (Vue3 + Spring Boot 重构版 - 增强版)
 
 ---
 
@@ -1468,13 +2206,13 @@ public class ReviewScheduleService {
 1. 完整的后端Spring Boot项目代码
 2. 完整的前端Vue3项目代码 (Web端 + 移动端适配)
 3. 微信小程序完整代码 (可选)
-4. 数据库建表SQL脚本 (20+个表)
+4. 数据库建表SQL脚本 (**30+个表**)
 5. 完整的README和部署文档
-6. API接口文档 (Swagger,80+个接口)
+6. API接口文档 (Swagger, **100+个接口**)
 7. 移动端部署指南
 8. 核心功能演示视频或截图
 
-**🎯 重点功能实现**:
+**🎯 重点功能实现** (19个核心模块):
 1. ✅ 文档导入 (PDF、Word、PPT、网页抓取)
 2. ✅ 全局搜索 (ElasticSearch或MySQL全文索引)
 3. ✅ 智能错题本 (艾宾浩斯复习算法)
@@ -1484,5 +2222,15 @@ public class ReviewScheduleService {
 7. ✅ 移动端优化 (PWA、推送通知)
 8. ✅ 移动端API (支持App和小程序)
 9. ✅ 视频进度完整记录 (断点续播、跨设备同步)
+10. ✅ **番茄钟专注功能** (25分钟工作法、白噪音、专注统计)
+11. ✅ **导出功能** (笔记/报告/错题集导出为PDF/Word/Markdown)
+12. ✅ **每日签到系统** (连续签到奖励、补签功能)
+13. ✅ **每日任务系统** (多样化任务、进度追踪)
+14. ✅ **虚拟货币系统** (金币/学分、钱包管理)
+15. ✅ **排行榜系统** (多维度排名、实时更新)
+16. ✅ **AI学习路径规划** (智能推荐、知识图谱)
+17. ✅ **个性化推荐** (视频/笔记/题目推荐)
+18. ✅ **学习小组** (小组管理、资源共享、讨论区)
+19. ✅ **小组作业系统** (作业发布、提交、批改)
 
 **开始创建项目吧! 🚀**
