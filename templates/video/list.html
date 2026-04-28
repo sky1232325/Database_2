@@ -2,97 +2,235 @@
 
 {% block title %}课程资源 - {{ app_name }}{% endblock %}
 
+{% block extra_css %}
+<style>
+    .video-library-page {
+        display: grid;
+        gap: 0.9rem;
+    }
+
+    .video-library-page .page-hero {
+        gap: 0.45rem;
+        margin-bottom: 0;
+        padding: 1.05rem 1.15rem;
+    }
+
+    .video-library-page .page-hero p {
+        max-width: 760px;
+        line-height: 1.6;
+    }
+
+    .video-filter-card .card-body {
+        padding: 0.9rem;
+    }
+
+    .video-library-summary {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+        padding: 0 0.2rem;
+        color: var(--muted);
+        font-size: 0.9rem;
+    }
+
+    .video-library-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 0.85rem;
+    }
+
+    .video-library-card {
+        height: 100%;
+        border-radius: 8px;
+    }
+
+    .video-library-cover {
+        height: 138px;
+        object-fit: cover;
+    }
+
+    .video-library-cover.placeholder {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(135deg, rgba(45, 114, 217, 0.14), rgba(15, 139, 141, 0.12));
+    }
+
+    .video-library-card .card-body {
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+        padding: 0.9rem;
+    }
+
+    .video-library-title {
+        margin: 0;
+        font-size: 0.98rem;
+        line-height: 1.35;
+        min-height: 2.7em;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+
+    .video-library-desc {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.84rem;
+        line-height: 1.45;
+        min-height: 3.7em;
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+
+    .video-library-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+    }
+
+    .video-library-actions {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 0.5rem;
+        margin-top: auto;
+    }
+
+    .video-library-actions .btn {
+        white-space: nowrap;
+    }
+
+    @media (min-width: 1400px) {
+        .video-library-grid {
+            grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+        }
+    }
+
+    @media (max-width: 768px) {
+        .video-library-grid {
+            grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+            gap: 0.75rem;
+        }
+
+        .video-library-cover {
+            height: 120px;
+        }
+
+        .video-library-card .card-body {
+            padding: 0.8rem;
+        }
+
+        .video-library-summary {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 0.35rem;
+        }
+    }
+</style>
+{% endblock %}
+
 {% block content %}
-<section class="page-hero">
-    <span class="eyebrow"><i class="bi bi-collection-play"></i>课程资源库</span>
-    <h1>统一管理作品演示中的视频课程与手动课程</h1>
-    <p>这里承接学习闭环的第一步：录入资源、查看进度、进入详情页做笔记和复习整理。</p>
-    <div class="d-flex gap-2 flex-wrap mt-2">
-        <a href="{{ url_for('video.add') }}" class="btn btn-primary"><i class="bi bi-plus-circle"></i>添加视频</a>
-        <a href="{{ url_for('video.manual_course') }}" class="btn btn-outline-primary"><i class="bi bi-journal-plus"></i>手动课程</a>
-    </div>
-</section>
-
-<div class="card mb-3">
-    <div class="card-body">
-        <form method="GET" action="{{ url_for('video.index') }}" class="row g-2">
-            <div class="col-md-5">
-                <input type="text" name="search" class="form-control" placeholder="搜索标题或简介" value="{{ search or '' }}">
-            </div>
-            <div class="col-md-3">
-                <select name="platform" class="form-select">
-                    <option value="">全部平台</option>
-                    <option value="bilibili" {% if platform == 'bilibili' %}selected{% endif %}>Bilibili</option>
-                    <option value="youtube" {% if platform == 'youtube' %}selected{% endif %}>YouTube</option>
-                    <option value="manual" {% if platform == 'manual' %}selected{% endif %}>手动课程</option>
-                    <option value="other" {% if platform == 'other' %}selected{% endif %}>其他</option>
-                </select>
-            </div>
-            <div class="col-md-2">
-                <button type="submit" class="btn btn-primary w-100">搜索</button>
-            </div>
-            <div class="col-md-2">
-                <a href="{{ url_for('video.index') }}" class="btn btn-outline-secondary w-100">重置</a>
-            </div>
-        </form>
-    </div>
-</div>
-
-{% if videos %}
-<div class="section-grid-3">
-    {% for video in videos %}
-    <article class="card h-100">
-        {% if video.thumbnail %}
-        <img src="{{ video.thumbnail }}" class="card-img-top" alt="{{ video.title }}" referrerpolicy="no-referrer" loading="lazy" decoding="async" style="height: 180px; object-fit: cover;">
-        {% else %}
-        <div class="card-img-top d-flex align-items-center justify-content-center" style="height: 180px; background: linear-gradient(135deg, rgba(45,114,217,.14), rgba(15,139,141,.12));">
-            <i class="bi bi-camera-video display-4 text-primary"></i>
+<div class="video-library-page">
+    <section class="page-hero">
+        <span class="eyebrow"><i class="bi bi-collection-play"></i>课程资源库</span>
+        <h1>统一管理视频课程与手动课程</h1>
+        <p>录入资源、查看进度、进入详情页做笔记和复习整理，让同一屏可以看到更多课程。</p>
+        <div class="d-flex gap-2 flex-wrap mt-1">
+            <a href="{{ url_for('video.add') }}" class="btn btn-primary"><i class="bi bi-plus-circle"></i>添加视频</a>
+            <a href="{{ url_for('video.manual_course') }}" class="btn btn-outline-primary"><i class="bi bi-journal-plus"></i>手动课程</a>
         </div>
-        {% endif %}
+    </section>
+
+    <div class="card video-filter-card">
         <div class="card-body">
-            <h5 class="card-title text-truncate" title="{{ video.title }}">{{ video.title }}</h5>
-            {% if video.description %}
-            <p class="card-text small text-muted">{{ video.description[:90] }}{% if video.description|length > 90 %}...{% endif %}</p>
-            {% else %}
-            <p class="card-text small text-muted">进入详情页后可继续学习、记录笔记并查看进度。</p>
-            {% endif %}
-            <div class="d-flex flex-wrap gap-2 mb-3">
-                <span class="badge text-bg-primary">{{ video.platform or '未知平台' }}</span>
-                {% if video.is_manual_course %}<span class="badge text-bg-dark">手动课程</span>{% endif %}
-                {% if video.course_total_pages %}<span class="badge text-bg-info">{{ video.course_completed_pages or 0 }}/{{ video.course_total_pages }} 页</span>{% endif %}
-            </div>
-            <div class="d-flex justify-content-between gap-2">
-                <a href="{{ url_for('video.detail', video_id=video.id) }}" class="btn btn-sm btn-outline-primary">查看</a>
-                <button class="btn btn-sm btn-outline-danger" type="button" onclick="deleteVideo({{ video.id }})">删除</button>
-            </div>
+            <form method="GET" action="{{ url_for('video.index') }}" class="row g-2">
+                <div class="col-lg-6 col-md-5">
+                    <input type="text" name="search" class="form-control" placeholder="搜索标题或简介" value="{{ search or '' }}">
+                </div>
+                <div class="col-lg-3 col-md-3">
+                    <select name="platform" class="form-select">
+                        <option value="">全部平台</option>
+                        <option value="bilibili" {% if platform == 'bilibili' %}selected{% endif %}>Bilibili</option>
+                        <option value="youtube" {% if platform == 'youtube' %}selected{% endif %}>YouTube</option>
+                        <option value="manual" {% if platform == 'manual' %}selected{% endif %}>手动课程</option>
+                        <option value="other" {% if platform == 'other' %}selected{% endif %}>其他</option>
+                    </select>
+                </div>
+                <div class="col-lg-2 col-md-2 col-6">
+                    <button type="submit" class="btn btn-primary w-100">搜索</button>
+                </div>
+                <div class="col-lg-1 col-md-2 col-6">
+                    <a href="{{ url_for('video.index') }}" class="btn btn-outline-secondary w-100">重置</a>
+                </div>
+            </form>
         </div>
-    </article>
-    {% endfor %}
-</div>
+    </div>
 
-{% if total_pages > 1 %}
-<nav class="mt-4" aria-label="课程分页">
-    <ul class="pagination justify-content-center mb-0">
-        <li class="page-item {% if page <= 1 %}disabled{% endif %}">
-            <a class="page-link" href="{{ url_for('video.index', page=page-1, platform=platform, search=search) }}">上一页</a>
-        </li>
-        <li class="page-item disabled">
-            <span class="page-link">第 {{ page }} / {{ total_pages }} 页，共 {{ total_count }} 条</span>
-        </li>
-        <li class="page-item {% if page >= total_pages %}disabled{% endif %}">
-            <a class="page-link" href="{{ url_for('video.index', page=page+1, platform=platform, search=search) }}">下一页</a>
-        </li>
-    </ul>
-</nav>
-{% endif %}
-{% else %}
-<div class="empty-panel">
-    <div class="display-icon"><i class="bi bi-inboxes"></i></div>
-    <h4>当前没有符合条件的课程</h4>
-    <p class="text-muted">添加课程后，这里会成为作品演示的资源入口。</p>
-    <a href="{{ url_for('video.add') }}" class="btn btn-primary">添加视频</a>
+    {% if videos %}
+    <div class="video-library-summary">
+        <span>共 {{ total_count }} 门课程，当前第 {{ page }} / {{ total_pages }} 页。</span>
+        <span>卡片更紧凑，一页能看到更多条目。</span>
+    </div>
+
+    <div class="video-library-grid">
+        {% for video in videos %}
+        <article class="card video-library-card">
+            {% if video.thumbnail %}
+            <img src="{{ video.thumbnail }}" class="card-img-top video-library-cover" alt="{{ video.title }}" referrerpolicy="no-referrer" loading="lazy" decoding="async">
+            {% else %}
+            <div class="card-img-top video-library-cover placeholder">
+                <i class="bi bi-camera-video display-6 text-primary"></i>
+            </div>
+            {% endif %}
+            <div class="card-body">
+                <h5 class="video-library-title" title="{{ video.title }}">{{ video.title }}</h5>
+                {% if video.description %}
+                <p class="video-library-desc">{{ video.description[:120] }}{% if video.description|length > 120 %}...{% endif %}</p>
+                {% else %}
+                <p class="video-library-desc">进入详情页后可继续学习、记录笔记并查看进度。</p>
+                {% endif %}
+                <div class="video-library-meta">
+                    <span class="badge text-bg-primary">{{ video.platform or '未知平台' }}</span>
+                    {% if video.is_manual_course %}<span class="badge text-bg-dark">手动课程</span>{% endif %}
+                    {% if video.course_total_pages %}<span class="badge text-bg-info">{{ video.course_completed_pages or 0 }}/{{ video.course_total_pages }} 页</span>{% endif %}
+                </div>
+                <div class="video-library-actions">
+                    <a href="{{ url_for('video.detail', video_id=video.id) }}" class="btn btn-sm btn-outline-primary">查看</a>
+                    <button class="btn btn-sm btn-outline-danger" type="button" onclick="deleteVideo({{ video.id }})">删除</button>
+                </div>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+
+    {% if total_pages > 1 %}
+    <nav class="mt-4" aria-label="课程分页">
+        <ul class="pagination justify-content-center mb-0">
+            <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+                <a class="page-link" href="{{ url_for('video.index', page=page-1, platform=platform, search=search) }}">上一页</a>
+            </li>
+            <li class="page-item disabled">
+                <span class="page-link">第 {{ page }} / {{ total_pages }} 页，共 {{ total_count }} 条</span>
+            </li>
+            <li class="page-item {% if page >= total_pages %}disabled{% endif %}">
+                <a class="page-link" href="{{ url_for('video.index', page=page+1, platform=platform, search=search) }}">下一页</a>
+            </li>
+        </ul>
+    </nav>
+    {% endif %}
+    {% else %}
+    <div class="empty-panel">
+        <div class="display-icon"><i class="bi bi-inboxes"></i></div>
+        <h4>当前没有符合条件的课程</h4>
+        <p class="text-muted">添加课程后，这里会成为你的学习资源入口。</p>
+        <a href="{{ url_for('video.add') }}" class="btn btn-primary">添加视频</a>
+    </div>
+    {% endif %}
 </div>
-{% endif %}
 {% endblock %}
 
 {% block extra_js %}

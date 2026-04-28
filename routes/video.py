@@ -312,7 +312,18 @@ def get_play_url(video_id):
         cursor = db.cursor()
         
         # 鑾峰彇瑙嗛淇℃伅
-        cursor.execute("SELECT url, platform FROM videos WHERE id = %s AND status = 'active'", (video_id,))
+        if is_admin():
+            cursor.execute("""
+                SELECT url, platform
+                FROM videos
+                WHERE id = %s AND status = 'active'
+            """, (video_id,))
+        else:
+            cursor.execute("""
+                SELECT url, platform
+                FROM videos
+                WHERE id = %s AND user_id = %s AND status = 'active'
+            """, (video_id, current_user.id))
         video = cursor.fetchone()
         cursor.close()
         
@@ -358,12 +369,20 @@ def get_episode_play_url(episode_id):
         cursor = db.cursor()
         
         # 鑾峰彇鍓ч泦淇℃伅
-        cursor.execute("""
-            SELECT e.url, e.episode_number, v.platform 
-            FROM video_episodes e
-            JOIN videos v ON e.video_id = v.id
-            WHERE e.id = %s
-        """, (episode_id,))
+        if is_admin():
+            cursor.execute("""
+                SELECT e.url, e.episode_number, v.platform 
+                FROM video_episodes e
+                JOIN videos v ON e.video_id = v.id
+                WHERE e.id = %s AND v.status = 'active'
+            """, (episode_id,))
+        else:
+            cursor.execute("""
+                SELECT e.url, e.episode_number, v.platform 
+                FROM video_episodes e
+                JOIN videos v ON e.video_id = v.id
+                WHERE e.id = %s AND v.user_id = %s AND v.status = 'active'
+            """, (episode_id, current_user.id))
         episode = cursor.fetchone()
         cursor.close()
         
@@ -520,11 +539,23 @@ def detail(video_id):
     
     # 鑾峰彇鎾斁杩涘害
     progress = progress_service.get_progress(current_user.id, video_id)
-    
+
     # 鑾峰彇鍓ч泦鍒楄〃(濡傛灉鏄郴鍒楄棰?
     episodes = []
+    active_episode_id = None
     if video.get('is_series'):
-        episodes = progress_service.get_episode_list(video_id)
+        episodes = progress_service.get_episode_list(current_user.id, video_id)
+        watched_episodes = [ep for ep in episodes if ep.get('last_watch_time')]
+        if watched_episodes:
+            watched_episodes.sort(key=lambda ep: ep.get('last_watch_time'), reverse=True)
+            active_episode_id = watched_episodes[0]['id']
+        elif episodes:
+            active_episode_id = episodes[0]['id']
+
+        if active_episode_id:
+            episode_progress = progress_service.get_progress(current_user.id, video_id, active_episode_id)
+            if episode_progress:
+                progress = episode_progress
     
     # 澧炲姞娴忚娆℃暟
     if video['user_id'] != current_user.id:
@@ -548,6 +579,7 @@ def detail(video_id):
                          notes=notes,
                          progress=progress,
                          episodes=episodes,
+                         active_episode_id=active_episode_id,
                          books=books,
                          format_duration=format_duration)
 
@@ -829,9 +861,14 @@ def record_study(video_id):
 @login_required
 def start_study(video_id):
     """开始学习会话"""
+    data = request.get_json(silent=True) or {}
     tracker = get_study_tracker(get_db)
     
-    success = tracker.start_session(current_user.id, video_id)
+    success = tracker.start_session(
+        current_user.id,
+        video_id,
+        episode_id=data.get('episode_id')
+    )
     
     if success:
         return jsonify({
@@ -847,15 +884,25 @@ def start_study(video_id):
 @login_required
 def update_study(video_id):
     """鏇存柊瀛︿範浼氳瘽(蹇冭烦)"""
+    data = request.get_json(silent=True) or {}
     tracker = get_study_tracker(get_db)
     
-    success = tracker.update_session(current_user.id, video_id)
+    success = tracker.update_session(
+        current_user.id,
+        video_id,
+        duration_seconds=data.get('duration_seconds'),
+        episode_id=data.get('episode_id')
+    )
     
     if success:
         return jsonify({'success': True})
     else:
         # 浼氳瘽涓嶅瓨鍦?閲嶆柊鍒涘缓
-        tracker.start_session(current_user.id, video_id)
+        tracker.start_session(
+            current_user.id,
+            video_id,
+            episode_id=data.get('episode_id')
+        )
         return jsonify({'success': True, 'restarted': True})
 
 
@@ -868,13 +915,20 @@ def end_study(video_id):
     
     tracker = get_study_tracker(get_db)
     
-    result = tracker.end_session(current_user.id, video_id, progress)
+    result = tracker.end_session(
+        current_user.id,
+        video_id,
+        progress,
+        duration_seconds=data.get('duration_seconds')
+    )
     
     if result:
         return jsonify({
             'success': True,
-            'message': f'鏈瀛︿範 {result["duration"]} 鍒嗛挓,鑾峰緱 {result["experience_gained"]} 缁忛獙',
+            'message': '学习记录已更新',
             'duration': result['duration'],
+            'added_minutes': result.get('added_minutes', 0),
+            'session_seconds': result.get('session_seconds', 0),
             'experience_gained': result['experience_gained']
         })
     else:
@@ -936,7 +990,7 @@ def get_episodes(video_id):
     db = get_db()
     progress_service = VideoProgressService(db)
     
-    episodes = progress_service.get_episode_list(video_id)
+    episodes = progress_service.get_episode_list(current_user.id, video_id)
     
     # 鏍煎紡鍖栨暟鎹?
     result = []
@@ -950,7 +1004,8 @@ def get_episodes(video_id):
             'formatted_duration': progress_service.format_duration(ep['duration']) if ep['duration'] else '鏈煡',
             'thumbnail': ep['thumbnail'],
             'watch_progress': float(ep['watch_progress']) if ep['watch_progress'] else 0,
-            'is_completed': bool(ep['is_completed']) if ep['is_completed'] else False
+            'is_completed': bool(ep['is_completed']) if ep['is_completed'] else False,
+            'last_watch_time': ep['last_watch_time'].isoformat() if ep.get('last_watch_time') else None
         })
     
     return jsonify({'success': True, 'episodes': result})

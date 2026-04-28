@@ -598,6 +598,31 @@ def init_database_tables():
             if cursor.fetchone()['count'] == 0:
                 cursor.execute(f"ALTER TABLE {table_name} ADD INDEX {index_name} {ddl}")
                 db.commit()
+
+        def drop_index(table_name, index_name):
+            cursor.execute("""
+                SELECT COUNT(*) AS count
+                FROM information_schema.statistics
+                WHERE table_schema = DATABASE()
+                  AND table_name = %s
+                  AND index_name = %s
+            """, (table_name, index_name))
+            if cursor.fetchone()['count'] > 0:
+                cursor.execute(f"ALTER TABLE {table_name} DROP INDEX {index_name}")
+                db.commit()
+
+        def ensure_unique_index(table_name, index_name, ddl):
+            cursor.execute("""
+                SELECT COUNT(*) AS count
+                FROM information_schema.statistics
+                WHERE table_schema = DATABASE()
+                  AND table_name = %s
+                  AND index_name = %s
+                  AND non_unique = 0
+            """, (table_name, index_name))
+            if cursor.fetchone()['count'] == 0:
+                cursor.execute(f"ALTER TABLE {table_name} ADD UNIQUE KEY {index_name} {ddl}")
+                db.commit()
         
         # 创建标签表
         cursor.execute("""
@@ -817,6 +842,8 @@ def init_database_tables():
 
         ensure_column('study_records', 'plan_id', "INT NULL")
         ensure_index('study_records', 'idx_plan_id', "(plan_id)")
+        drop_index('study_records', 'uk_user_video_date')
+        ensure_unique_index('study_records', 'uk_user_video_date_plan', "(user_id, video_id, study_date, plan_id)")
 
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS pomodoro_sessions (
@@ -867,6 +894,7 @@ def init_database_tables():
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 user_id INT NOT NULL,
                 title VARCHAR(255) NOT NULL,
+                course_id INT NULL,
                 course_name VARCHAR(255) NULL,
                 question_text MEDIUMTEXT NULL,
                 wrong_answer MEDIUMTEXT NULL,
@@ -881,10 +909,14 @@ def init_database_tables():
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 INDEX idx_user_id (user_id),
                 INDEX idx_next_review_date (next_review_date),
+                INDEX idx_course_id (course_id),
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """)
         db.commit()
+
+        ensure_column('wrong_book_entries', 'course_id', "INT NULL")
+        ensure_index('wrong_book_entries', 'idx_course_id', "(course_id)")
 
         cursor.close()
         print("数据库表检查完成")
@@ -897,7 +929,7 @@ if __name__ == '__main__':
     # 只在主进程显示启动信息（避免reloader重复显示）
     if os.environ.get('WERKZEUG_RUN_MAIN') != 'true':
         print("=" * 50)
-        print("学习过程管理系统启动中...")
+        print("智能学习伙伴启动中...")
         print(f"访问地址: http://127.0.0.1:8080")
         print("=" * 50)
         

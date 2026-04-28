@@ -24,7 +24,7 @@
                     <span class="brand-mark">知</span>
                     <span class="brand-text">
                         <strong>{{ app_name }}</strong>
-                        <small>4C2025 软件应用与开发参赛作品</small>
+                        <small>课程、计划、专注与复盘</small>
                     </span>
                 </a>
 
@@ -47,10 +47,9 @@
                         <li class="nav-item"><a class="nav-link {% if current_endpoint == 'stats.admin_showcase' %}active{% endif %}" href="{{ url_for('stats.admin_showcase') }}"><i class="bi bi-display"></i>管理大屏</a></li>
                         {% endif %}
                         {% else %}
-                        <li class="nav-item"><a class="nav-link {% if current_endpoint == 'index' %}active{% endif %}" href="{{ url_for('index') }}"><i class="bi bi-house"></i>作品首页</a></li>
-                        <li class="nav-item"><a class="nav-link" href="{{ url_for('index') }}#highlights"><i class="bi bi-lightning-charge"></i>核心能力</a></li>
-                        <li class="nav-item"><a class="nav-link" href="{{ url_for('index') }}#submission"><i class="bi bi-folder-check"></i>提交材料</a></li>
-                        <li class="nav-item"><a class="nav-link" href="{{ url_for('index') }}#demo"><i class="bi bi-play-btn"></i>演示路线</a></li>
+                        <li class="nav-item"><a class="nav-link {% if current_endpoint == 'index' %}active{% endif %}" href="{{ url_for('index') }}"><i class="bi bi-house"></i>首页</a></li>
+                        <li class="nav-item"><a class="nav-link" href="{{ url_for('index') }}#modules"><i class="bi bi-grid-3x3-gap"></i>功能</a></li>
+                        <li class="nav-item"><a class="nav-link" href="{{ url_for('index') }}#courses"><i class="bi bi-collection-play"></i>课程</a></li>
                         {% endif %}
                     </ul>
 
@@ -151,16 +150,17 @@
         <section class="widget-panel" id="globalPomodoroPanel" data-widget-panel="pomodoro" aria-label="全局番茄钟">
             <div class="widget-header">
                 <div>
-                    <strong>全局番茄钟</strong>
-                    <small>普通番茄钟、阶段目标和每日习惯都可以从这里开始。</small>
+                    <strong>专注</strong>
+                    <small>和专注监督页共享同一场专注。</small>
                 </div>
                 <button type="button" class="btn btn-sm btn-outline-secondary" data-close-widget="pomodoro">收起</button>
             </div>
             <div class="widget-body">
                 <div class="text-muted small">当前状态</div>
-                <div class="fw-semibold mb-3" id="globalPomodoroState">未开始</div>
+                <div class="fw-semibold" id="globalPomodoroState">未开始</div>
+                <div class="small text-muted mb-3" id="globalPomodoroMeta">快捷开始一场新的专注。</div>
                 <div class="dock-pomodoro-time mb-3" id="globalPomodoroTime">25:00</div>
-                <input id="globalPomodoroTask" class="form-control mb-3" placeholder="当前专注任务">
+                <input id="globalPomodoroTask" class="form-control mb-3" placeholder="输入一个任务名">
                 <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="番茄钟类型">
                     <button type="button" class="btn btn-outline-secondary dock-goal-mode active" data-goal-type="normal">普通番茄钟</button>
                     <button type="button" class="btn btn-outline-secondary dock-goal-mode" data-goal-type="deadline">定目标</button>
@@ -175,7 +175,7 @@
                             <input id="globalPomodoroDeadline" type="date" class="form-control">
                         </div>
                     </div>
-                    <small class="text-muted d-block mt-2" id="globalPomodoroGoalHint">定目标：在目标日期前累计完成指定小时。</small>
+                    <small class="text-muted d-block mt-2" id="globalPomodoroGoalHint">定目标：在截止前累计完成指定小时。</small>
                 </div>
                 <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="计时方式">
                     <button type="button" class="btn btn-outline-secondary dock-timer-mode active" data-timer-mode="countdown">倒计时</button>
@@ -193,6 +193,7 @@
                         <button type="button" class="btn btn-outline-success flex-fill" id="globalPomodoroComplete" disabled>完成</button>
                         <button type="button" class="btn btn-outline-danger flex-fill" id="globalPomodoroInterrupt" disabled>中断</button>
                     </div>
+                    <a class="btn btn-outline-secondary" href="{{ url_for('stats.supervision') }}">打开专注监督</a>
                 </div>
             </div>
         </section>

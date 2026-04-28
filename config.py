@@ -114,7 +114,7 @@ class Config:
     ITEMS_PER_PAGE = 12
     
     # 应用信息
-    APP_NAME = os.getenv('APP_NAME', '学习过程管理系统')
+    APP_NAME = os.getenv('APP_NAME', '智能学习伙伴')
     APP_VERSION = os.getenv('APP_VERSION', '1.0.0')
     
     @staticmethod

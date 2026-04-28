@@ -24,6 +24,8 @@ class VideoProgressService:
         
         try:
             # 计算进度百分比
+            current_position = max(0, int(current_position or 0))
+            total_duration = max(0, int(total_duration or 0))
             progress_percent = (current_position / total_duration * 100) if total_duration > 0 else 0
             is_completed = progress_percent >= 90  # 90%以上视为完成
             
@@ -44,7 +46,6 @@ class VideoProgressService:
                         total_duration = %s,
                         progress_percent = %s,
                         is_completed = %s,
-                        watch_count = watch_count + 1,
                         last_watch_time = NOW()
                     WHERE id = %s
                 """, (current_position, total_duration, progress_percent, is_completed, existing['id']))
@@ -53,10 +54,10 @@ class VideoProgressService:
                 cursor.execute("""
                     INSERT INTO video_progress 
                     (user_id, video_id, episode_id, current_position, total_duration, 
-                     progress_percent, is_completed)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                     progress_percent, is_completed, watch_count)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                 """, (user_id, video_id, episode_id, current_position, total_duration, 
-                      progress_percent, is_completed))
+                      progress_percent, is_completed, 1))
             
             self.db.commit()
             return True
@@ -90,7 +91,7 @@ class VideoProgressService:
         finally:
             cursor.close()
     
-    def get_episode_list(self, video_id):
+    def get_episode_list(self, user_id, video_id):
         """
         获取视频的所有剧集
         
@@ -103,12 +104,16 @@ class VideoProgressService:
             cursor.execute("""
                 SELECT e.*, 
                        COALESCE(vp.progress_percent, 0) as watch_progress,
-                       vp.is_completed
+                       vp.is_completed,
+                       vp.last_watch_time
                 FROM video_episodes e
-                LEFT JOIN video_progress vp ON e.id = vp.episode_id
+                LEFT JOIN video_progress vp
+                  ON e.id = vp.episode_id
+                 AND vp.user_id = %s
+                 AND vp.video_id = %s
                 WHERE e.video_id = %s
                 ORDER BY e.episode_number ASC
-            """, (video_id,))
+            """, (user_id, video_id, video_id))
             
             return cursor.fetchall()
             

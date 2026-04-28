@@ -6,7 +6,7 @@
 <style>
     .video-layout {
         display: grid;
-        grid-template-columns: minmax(0, 1.4fr) minmax(320px, 0.8fr);
+        grid-template-columns: minmax(0, 1.45fr) minmax(320px, 0.85fr);
         gap: 1rem;
     }
 
@@ -18,6 +18,38 @@
         overflow: hidden;
         border-radius: 24px;
         background: #0f172a;
+    }
+
+    .player-surface {
+        width: 100%;
+        height: 100%;
+        background: #0f172a;
+    }
+
+    .player-surface video,
+    .player-surface iframe {
+        width: 100%;
+        height: 100%;
+        border: 0;
+        background: #0f172a;
+    }
+
+    .status-note {
+        padding: 0.8rem 0.95rem;
+        border-radius: 16px;
+        background: rgba(238, 245, 255, 0.76);
+        color: #41536b;
+        font-size: 0.95rem;
+    }
+
+    .status-note.warning {
+        background: rgba(255, 243, 205, 0.9);
+        color: #7a5a00;
+    }
+
+    .status-note.success {
+        background: rgba(220, 252, 231, 0.92);
+        color: #166534;
     }
 
     .video-meta-grid {
@@ -50,10 +82,20 @@
         transition: 0.2s ease;
     }
 
+    .episode-button:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 14px 28px rgba(17, 35, 61, 0.06);
+    }
+
     .episode-button.active {
         border-color: rgba(24, 49, 83, 0.2);
         background: rgba(238, 245, 255, 0.95);
         box-shadow: 0 14px 30px rgba(17, 35, 61, 0.08);
+    }
+
+    .episode-progress {
+        font-size: 0.78rem;
+        color: #5b6f89;
     }
 
     .book-panel,
@@ -101,16 +143,20 @@
                 <div class="d-flex flex-wrap gap-2">
                     <a href="{{ url_for('note.create', video_id=video.id) }}" class="btn btn-brand rounded-pill px-4">记笔记</a>
                     <button type="button" class="btn btn-outline-primary rounded-pill px-4" id="openVideoAi">学习助手</button>
-                    <a href="{{ video.url }}" target="_blank" class="btn btn-outline-secondary rounded-pill px-4">打开原网页</a>
+                    <a href="{{ video.url }}" target="_blank" class="btn btn-outline-secondary rounded-pill px-4">打开原页面</a>
                     <button type="button" class="btn btn-outline-danger rounded-pill px-4" onclick="deleteVideo({{ video.id }})">删除</button>
                 </div>
             </div>
 
-            <div class="ratio ratio-16x9 video-player-shell" id="videoPlayer">
-                <div class="d-flex align-items-center justify-content-center text-white">
-                    正在加载 B 站原生线路...
+            <div class="ratio ratio-16x9 video-player-shell">
+                <div class="player-surface" id="videoPlayer">
+                    <div class="d-flex h-100 align-items-center justify-content-center text-white">
+                        正在加载播放器...
+                    </div>
                 </div>
             </div>
+
+            <div class="status-note mt-3" id="playerHint">正在准备播放器和学习记录。</div>
 
             {% if video.description %}
             <p class="text-muted mt-3 mb-0">{{ video.description }}</p>
@@ -121,19 +167,25 @@
             <div class="section-chip">学习状态</div>
             <div class="video-meta-grid mt-3">
                 <div class="video-meta-box">
-                    <div class="text-muted small">当前视频进度</div>
-                    <div class="fs-4 fw-bold">{{ "%.1f"|format(progress.progress_percent if progress else 0) }}%</div>
+                    <div class="text-muted small">当前进度</div>
+                    <div class="fs-4 fw-bold" id="progressPercentValue">{{ "%.1f"|format(progress.progress_percent if progress else 0) }}%</div>
                 </div>
                 <div class="video-meta-box">
-                    <div class="text-muted small">视频作者</div>
+                    <div class="text-muted small">当前时间 / 总时长</div>
+                    <div class="fs-5 fw-semibold"><span id="currentTimeValue">{{ progress.formatted_position if progress else '0:00' }}</span> / <span id="durationValue">{{ progress.formatted_duration if progress and progress.total_duration else format_duration(video.duration) }}</span></div>
+                </div>
+                <div class="video-meta-box">
+                    <div class="text-muted small">记录状态</div>
+                    <div class="fs-5 fw-semibold" id="trackingStatus">等待播放</div>
+                </div>
+                <div class="video-meta-box">
+                    <div class="text-muted small">上传者</div>
                     <div class="fs-5 fw-semibold">{{ video.nickname or video.username }}</div>
                 </div>
             </div>
-            {% if progress %}
             <div class="progress mt-3" style="height: 10px;">
-                <div class="progress-bar bg-success" style="width: {{ progress.progress_percent }}%"></div>
+                <div class="progress-bar bg-success" id="progressBar" style="width: {{ progress.progress_percent if progress else 0 }}%"></div>
             </div>
-            {% endif %}
         </div>
 
         <div class="glass-card video-card">
@@ -201,7 +253,13 @@
             {% if episodes %}
             <div class="episode-list mt-3">
                 {% for ep in episodes %}
-                <button type="button" class="episode-button {% if loop.first %}active{% endif %}" data-episode-url="{{ ep.url }}" data-episode-label="P{{ ep.episode_number }}">
+                <button
+                    type="button"
+                    class="episode-button {% if ep.id == active_episode_id %}active{% endif %}"
+                    data-episode-id="{{ ep.id }}"
+                    data-episode-url="{{ ep.url }}"
+                    data-episode-label="P{{ ep.episode_number }}"
+                >
                     <div class="d-flex justify-content-between gap-2">
                         <div>
                             <div class="fw-semibold">P{{ ep.episode_number }}</div>
@@ -211,11 +269,20 @@
                         <small class="text-muted">{{ format_duration(ep.duration) }}</small>
                         {% endif %}
                     </div>
+                    <div class="episode-progress mt-2" data-episode-progress>
+                        {% if ep.is_completed %}
+                        已完成
+                        {% elif ep.watch_progress %}
+                        已看 {{ "%.1f"|format(ep.watch_progress) }}%
+                        {% else %}
+                        未开始
+                        {% endif %}
+                    </div>
                 </button>
                 {% endfor %}
             </div>
             {% else %}
-            <div class="text-muted mt-3">当前视频没有分集，默认播放原链接。</div>
+            <div class="text-muted mt-3">当前视频没有分集，直接播放主视频。</div>
             {% endif %}
         </div>
     </aside>
@@ -246,12 +313,22 @@ const videoId = {{ video.id }};
 const videoUrl = {{ video.url|tojson }};
 const videoTitle = {{ video.title|tojson }};
 const videoPlatform = {{ (video.platform or '')|tojson }};
+const initialEpisodeId = {{ active_episode_id|tojson }};
 const initialProgressPercent = {{ (progress.progress_percent if progress else 0)|tojson }};
 
-let currentEpisodeUrl = null;
-let studySessionStarted = false;
-let studyHeartbeatTimer = null;
-let studyEndLocked = false;
+const state = {
+    player: null,
+    currentEpisodeId: initialEpisodeId,
+    currentProgressPercent: Number(initialProgressPercent || 0),
+    lastKnownPosition: {{ (progress.current_position if progress else 0)|tojson }},
+    lastKnownDuration: {{ (progress.total_duration if progress and progress.total_duration else video.duration or 0)|tojson }},
+    playbackSupported: false,
+    studySessionStarted: false,
+    heartbeatTimer: null,
+    playStartedAt: null,
+    lastProgressSaveAt: 0,
+    currentSourceUrl: null
+};
 
 function escapeHtml(text) {
     const div = document.createElement('div');
@@ -269,7 +346,63 @@ function showToast(message, type = 'info') {
     setTimeout(() => toast.remove(), 3000);
 }
 
-function buildPlayerUrl(url) {
+function formatSeconds(seconds) {
+    const value = Math.max(0, Math.floor(Number(seconds) || 0));
+    const hours = Math.floor(value / 3600);
+    const minutes = Math.floor((value % 3600) / 60);
+    const secs = value % 60;
+    if (hours > 0) {
+        return `${hours}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    }
+    return `${minutes}:${String(secs).padStart(2, '0')}`;
+}
+
+function setPlayerHint(message, tone = 'info') {
+    const hint = document.getElementById('playerHint');
+    hint.textContent = message;
+    hint.className = `status-note mt-3${tone === 'warning' ? ' warning' : tone === 'success' ? ' success' : ''}`;
+}
+
+function setTrackingStatus(text) {
+    document.getElementById('trackingStatus').textContent = text;
+}
+
+function updateProgressUI(progressPercent = null, currentPosition = null, totalDuration = null) {
+    if (progressPercent !== null) {
+        state.currentProgressPercent = Number(progressPercent || 0);
+    }
+    if (currentPosition !== null) {
+        state.lastKnownPosition = Number(currentPosition || 0);
+    }
+    if (totalDuration !== null) {
+        state.lastKnownDuration = Number(totalDuration || 0);
+    }
+
+    document.getElementById('progressPercentValue').textContent = `${state.currentProgressPercent.toFixed(1)}%`;
+    document.getElementById('progressBar').style.width = `${Math.min(100, Math.max(0, state.currentProgressPercent))}%`;
+    document.getElementById('currentTimeValue').textContent = formatSeconds(state.lastKnownPosition);
+    document.getElementById('durationValue').textContent = formatSeconds(state.lastKnownDuration);
+    updateActiveEpisodeProgress(state.currentProgressPercent);
+}
+
+function updateActiveEpisodeProgress(progressPercent) {
+    const activeButton = document.querySelector('.episode-button.active');
+    const textNode = activeButton?.querySelector('[data-episode-progress]');
+    if (!textNode) return;
+
+    const percent = Number(progressPercent || 0);
+    if (percent >= 90) {
+        textNode.textContent = '已完成';
+        return;
+    }
+    if (percent > 0) {
+        textNode.textContent = `已看 ${percent.toFixed(1)}%`;
+        return;
+    }
+    textNode.textContent = '未开始';
+}
+
+function buildFallbackPlayerUrl(url) {
     if (!url) return null;
     const platform = (videoPlatform || '').toLowerCase();
 
@@ -277,7 +410,6 @@ function buildPlayerUrl(url) {
         const bvid = url.match(/BV[\w]+/i);
         const aid = url.match(/av(\d+)/i);
         const page = (url.match(/[?&]p=(\d+)/i) || [null, '1'])[1];
-
         if (bvid) return `https://player.bilibili.com/player.html?bvid=${bvid[0]}&page=${page}&high_quality=1&danmaku=0`;
         if (aid) return `https://player.bilibili.com/player.html?aid=${aid[1]}&page=${page}&high_quality=1&danmaku=0`;
     }
@@ -291,52 +423,26 @@ function buildPlayerUrl(url) {
     return url;
 }
 
-function renderPlayer(url) {
-    const player = document.getElementById('videoPlayer');
-    const targetUrl = buildPlayerUrl(url);
-
-    if (!targetUrl) {
-        player.innerHTML = `
-            <div class="d-flex h-100 align-items-center justify-content-center text-white p-4">
-                <div class="text-center">
-                    <div class="mb-3">当前链接无法直接嵌入。</div>
-                    <a href="${escapeHtml(url)}" target="_blank" class="btn btn-light btn-sm">打开原网页</a>
-                </div>
-            </div>
-        `;
-        return;
+function getPlayInfoUrl() {
+    if (state.currentEpisodeId) {
+        return `/video/episode/${state.currentEpisodeId}/play`;
     }
-
-    player.innerHTML = `
-        <iframe
-            src="${targetUrl}"
-            frameborder="0"
-            allowfullscreen
-            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-            referrerpolicy="no-referrer"
-            style="width:100%;height:100%;background:#0f172a;"
-        ></iframe>
-    `;
+    return `/video/play/${videoId}`;
 }
 
-function getCurrentProgressPercent() {
-    const progressBar = document.querySelector('.progress-bar.bg-success');
-    if (progressBar?.style?.width) {
-        const parsed = Number.parseFloat(progressBar.style.width);
-        if (!Number.isNaN(parsed)) {
-            return parsed;
-        }
+function getCurrentProgressUrl() {
+    const url = new URL(`/video/${videoId}/progress`, window.location.origin);
+    if (state.currentEpisodeId) {
+        url.searchParams.set('episode_id', state.currentEpisodeId);
     }
+    return url.toString();
+}
 
-    const episodeItems = Array.from(document.querySelectorAll('.episode-button'));
-    if (episodeItems.length > 0) {
-        const activeIndex = episodeItems.findIndex((item) => item.classList.contains('active'));
-        if (activeIndex >= 0) {
-            return Number((((activeIndex + 1) / episodeItems.length) * 100).toFixed(1));
-        }
+function getCurrentSegmentSeconds() {
+    if (!state.studySessionStarted || !state.playStartedAt) {
+        return 0;
     }
-
-    return Number(initialProgressPercent || 0);
+    return Math.max(0, Math.floor((Date.now() - state.playStartedAt) / 1000));
 }
 
 function postStudyEvent(action, payload = {}, keepalive = false) {
@@ -349,35 +455,285 @@ function postStudyEvent(action, payload = {}, keepalive = false) {
 }
 
 async function startStudyTracking() {
-    if (studySessionStarted) return;
+    if (!state.playbackSupported || state.studySessionStarted) return;
+
     try {
-        await postStudyEvent('start-study');
-        studySessionStarted = true;
-        studyEndLocked = false;
-        if (studyHeartbeatTimer) clearInterval(studyHeartbeatTimer);
-        studyHeartbeatTimer = setInterval(() => {
-            if (document.visibilityState === 'visible') {
-                postStudyEvent('update-study').catch(() => {});
-            }
-        }, 60000);
+        await postStudyEvent('start-study', { episode_id: state.currentEpisodeId });
+        state.studySessionStarted = true;
+        state.playStartedAt = Date.now();
+        setTrackingStatus('记录中');
+
+        if (state.heartbeatTimer) {
+            clearInterval(state.heartbeatTimer);
+        }
+        state.heartbeatTimer = setInterval(() => {
+            postStudyEvent('update-study', {
+                episode_id: state.currentEpisodeId,
+                duration_seconds: getCurrentSegmentSeconds()
+            }).catch(() => {});
+        }, 30000);
+    } catch (error) {
+        setTrackingStatus('记录失败');
+    }
+}
+
+async function endStudyTracking(keepalive = false) {
+    if (!state.studySessionStarted) return;
+
+    const durationSeconds = getCurrentSegmentSeconds();
+    state.studySessionStarted = false;
+    state.playStartedAt = null;
+    if (state.heartbeatTimer) {
+        clearInterval(state.heartbeatTimer);
+        state.heartbeatTimer = null;
+    }
+
+    setTrackingStatus('已暂停');
+
+    try {
+        await postStudyEvent('end-study', {
+            progress: state.currentProgressPercent,
+            duration_seconds: durationSeconds,
+            episode_id: state.currentEpisodeId
+        }, keepalive);
     } catch (error) {
     }
 }
 
-function endStudyTracking(keepalive = false) {
-    if (!studySessionStarted || studyEndLocked) return;
-    studyEndLocked = true;
-    studySessionStarted = false;
-    if (studyHeartbeatTimer) {
-        clearInterval(studyHeartbeatTimer);
-        studyHeartbeatTimer = null;
+async function saveProgress(force = false) {
+    if (!state.playbackSupported || !state.player) return;
+
+    const duration = Math.floor(state.player.duration || 0);
+    const position = Math.floor(state.player.currentTime || 0);
+    if (!duration || Number.isNaN(duration)) return;
+
+    const now = Date.now();
+    if (!force && now - state.lastProgressSaveAt < 8000) {
+        return;
     }
-    postStudyEvent('end-study', { progress: getCurrentProgressPercent() }, keepalive).catch(() => {});
+    state.lastProgressSaveAt = now;
+
+    const progressPercent = duration > 0 ? Number(((position / duration) * 100).toFixed(1)) : 0;
+    updateProgressUI(progressPercent, position, duration);
+
+    try {
+        await fetch(`/video/${videoId}/progress`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                current_position: position,
+                total_duration: duration,
+                episode_id: state.currentEpisodeId
+            }),
+            keepalive: force
+        });
+    } catch (error) {
+    }
+}
+
+async function loadSavedProgress(episodeId = state.currentEpisodeId, playerElement = state.player) {
+    if (!playerElement) return;
+
+    try {
+        const url = new URL(`/video/${videoId}/progress`, window.location.origin);
+        if (episodeId) {
+            url.searchParams.set('episode_id', episodeId);
+        }
+
+        const response = await fetch(url.toString());
+        const data = await response.json();
+        if (state.currentEpisodeId !== episodeId || state.player !== playerElement) {
+            return;
+        }
+
+        if (!data.success || !data.progress) {
+            updateProgressUI(0, 0, state.lastKnownDuration || 0);
+            const resetPosition = () => {
+                try {
+                    playerElement.currentTime = 0;
+                } catch (error) {
+                }
+            };
+            if (playerElement.readyState >= 1) {
+                resetPosition();
+            } else {
+                playerElement.addEventListener('loadedmetadata', resetPosition, { once: true });
+            }
+            return;
+        }
+
+        updateProgressUI(
+            Number(data.progress.progress_percent || 0),
+            Number(data.progress.current_position || 0),
+            Number(data.progress.total_duration || 0)
+        );
+
+        if (state.player === playerElement) {
+            const applyPosition = () => {
+                if (state.currentEpisodeId !== episodeId || state.player !== playerElement) {
+                    return;
+                }
+
+                const duration = Math.floor(playerElement.duration || data.progress.total_duration || 0);
+                const savedPosition = Math.floor(data.progress.current_position || 0);
+                if (!duration || savedPosition <= 0 || savedPosition >= duration - 3) {
+                    return;
+                }
+                try {
+                    playerElement.currentTime = savedPosition;
+                } catch (error) {
+                }
+            };
+
+            if (playerElement.readyState >= 1) {
+                applyPosition();
+            } else {
+                playerElement.addEventListener('loadedmetadata', applyPosition, { once: true });
+            }
+        }
+    } catch (error) {
+    }
+}
+
+function renderFallbackPlayer(url) {
+    const player = document.getElementById('videoPlayer');
+    const targetUrl = buildFallbackPlayerUrl(url);
+    state.playbackSupported = false;
+    state.player = null;
+    setTrackingStatus('不支持精准记录');
+
+    if (!targetUrl) {
+        player.innerHTML = `
+            <div class="d-flex h-100 align-items-center justify-content-center text-white p-4">
+                <div class="text-center">
+                    <div class="mb-3">当前链接无法直接嵌入。</div>
+                    <a href="${escapeHtml(url || videoUrl)}" target="_blank" class="btn btn-light btn-sm">打开原页面</a>
+                </div>
+            </div>
+        `;
+        return;
+    }
+
+    player.innerHTML = `
+        <iframe
+            src="${targetUrl}"
+            allowfullscreen
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            referrerpolicy="no-referrer"
+        ></iframe>
+    `;
+}
+
+function bindLocalPlayerEvents(videoElement, episodeId) {
+    const isActivePlayer = () => state.player === videoElement && state.currentEpisodeId === episodeId;
+
+    videoElement.addEventListener('loadedmetadata', () => {
+        if (!isActivePlayer()) return;
+        updateProgressUI(state.currentProgressPercent, state.lastKnownPosition, videoElement.duration || state.lastKnownDuration);
+    });
+
+    videoElement.addEventListener('timeupdate', () => {
+        if (!isActivePlayer()) return;
+        const duration = Math.floor(videoElement.duration || 0);
+        const position = Math.floor(videoElement.currentTime || 0);
+        const progressPercent = duration > 0 ? Number(((position / duration) * 100).toFixed(1)) : 0;
+        updateProgressUI(progressPercent, position, duration);
+        saveProgress(false);
+    });
+
+    videoElement.addEventListener('play', () => {
+        if (!isActivePlayer()) return;
+        setPlayerHint('已启用真实播放记录，学习时长只在播放时累计。', 'success');
+        startStudyTracking();
+    });
+
+    videoElement.addEventListener('pause', async () => {
+        if (!isActivePlayer()) return;
+        if (videoElement.ended) return;
+        await saveProgress(true);
+        await endStudyTracking(false);
+    });
+
+    videoElement.addEventListener('ended', async () => {
+        if (!isActivePlayer()) return;
+        updateProgressUI(100, videoElement.duration || state.lastKnownDuration, videoElement.duration || state.lastKnownDuration);
+        await saveProgress(true);
+        await endStudyTracking(false);
+        setTrackingStatus('本集已完成');
+    });
+}
+
+async function renderLocalPlayer(streamUrl) {
+    const player = document.getElementById('videoPlayer');
+    const episodeId = state.currentEpisodeId;
+    player.innerHTML = `
+        <video id="realVideoPlayer" controls preload="metadata" playsinline>
+            <source src="${streamUrl}" type="video/mp4">
+            当前浏览器不支持 HTML5 视频播放。
+        </video>
+    `;
+
+    state.player = document.getElementById('realVideoPlayer');
+    state.playbackSupported = true;
+    state.currentSourceUrl = streamUrl;
+    state.lastProgressSaveAt = 0;
+    bindLocalPlayerEvents(state.player, episodeId);
+    setTrackingStatus('等待播放');
+    await loadSavedProgress(episodeId, state.player);
+}
+
+async function loadCurrentSource() {
+    const player = document.getElementById('videoPlayer');
+    player.innerHTML = `
+        <div class="d-flex h-100 align-items-center justify-content-center text-white">
+            正在加载播放器...
+        </div>
+    `;
+
+    try {
+        const response = await fetch(getPlayInfoUrl());
+        const data = await response.json();
+
+        if (!data.success) {
+            renderFallbackPlayer(state.currentEpisodeId ? document.querySelector('.episode-button.active')?.dataset.episodeUrl : videoUrl);
+            setPlayerHint(data.error || '播放器加载失败，请打开原页面观看。', 'warning');
+            return;
+        }
+
+        if (data.type === 'local' && data.player === 'html5') {
+            setPlayerHint('已切换到本地代理播放器，可记录真实播放进度与真实播放时长。', 'success');
+            await renderLocalPlayer(data.url);
+            return;
+        }
+
+        renderFallbackPlayer(data.url || videoUrl);
+        setPlayerHint('当前来源仅支持嵌入播放，无法记录真实播放进度与真实播放时长。', 'warning');
+    } catch (error) {
+        renderFallbackPlayer(state.currentEpisodeId ? document.querySelector('.episode-button.active')?.dataset.episodeUrl : videoUrl);
+        setPlayerHint('播放器加载失败，请稍后重试或打开原页面。', 'warning');
+    }
+}
+
+async function switchEpisode(button) {
+    if (!button) return;
+    await saveProgress(true);
+    await endStudyTracking(false);
+
+    document.querySelectorAll('.episode-button').forEach((item) => item.classList.remove('active'));
+    button.classList.add('active');
+    state.currentEpisodeId = Number(button.dataset.episodeId || 0) || null;
+    state.currentProgressPercent = 0;
+    state.lastKnownPosition = 0;
+    state.lastKnownDuration = 0;
+    state.lastProgressSaveAt = 0;
+    updateProgressUI(0, 0, 0);
+    await loadCurrentSource();
 }
 
 function addTag() {
     const tagName = document.getElementById('tagInput').value.trim();
     if (!tagName) return;
+
     fetch(`/video/${videoId}/tag`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -394,6 +750,7 @@ function addTag() {
             </span>
         `);
         bootstrap.Modal.getInstance(document.getElementById('addTagModal')).hide();
+        document.getElementById('tagInput').value = '';
         showToast('标签已添加', 'success');
     });
 }
@@ -466,20 +823,18 @@ function bindNewBook() {
     });
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-    const firstEpisode = document.querySelector('.episode-button');
-    if (firstEpisode) {
-        currentEpisodeUrl = firstEpisode.dataset.episodeUrl;
+document.addEventListener('DOMContentLoaded', async () => {
+    const activeEpisodeButton = document.querySelector('.episode-button.active') || document.querySelector('.episode-button');
+    if (activeEpisodeButton && !document.querySelector('.episode-button.active')) {
+        activeEpisodeButton.classList.add('active');
+        state.currentEpisodeId = Number(activeEpisodeButton.dataset.episodeId || 0) || null;
     }
-    renderPlayer(currentEpisodeUrl || videoUrl);
-    startStudyTracking();
+
+    await loadCurrentSource();
 
     document.querySelectorAll('.episode-button').forEach((button) => {
         button.addEventListener('click', () => {
-            document.querySelectorAll('.episode-button').forEach((item) => item.classList.remove('active'));
-            button.classList.add('active');
-            currentEpisodeUrl = button.dataset.episodeUrl;
-            renderPlayer(currentEpisodeUrl);
+            switchEpisode(button);
         });
     });
 
@@ -492,15 +847,14 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
-document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') {
-        postStudyEvent('update-study').catch(() => {});
-        return;
-    }
-    startStudyTracking();
+window.addEventListener('pagehide', async () => {
+    await saveProgress(true);
+    await endStudyTracking(true);
 });
 
-window.addEventListener('pagehide', () => endStudyTracking(true));
-window.addEventListener('beforeunload', () => endStudyTracking(true));
+window.addEventListener('beforeunload', async () => {
+    await saveProgress(true);
+    await endStudyTracking(true);
+});
 </script>
 {% endblock %}

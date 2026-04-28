@@ -201,7 +201,7 @@ async function startPlanPomodoro(planId, planTitle) {
         alert(data.message || '启动失败');
         return;
     }
-    window.location.href = '{{ url_for("dashboard") }}';
+    window.location.href = '{{ url_for("stats.supervision") }}';
 }
 </script>
 {% endblock %}

@@ -689,6 +689,7 @@ def _ensure_wrong_book_table(db):
             id INT AUTO_INCREMENT PRIMARY KEY,
             user_id INT NOT NULL,
             title VARCHAR(255) NOT NULL,
+            course_id INT NULL,
             course_name VARCHAR(255) NULL,
             question_text MEDIUMTEXT NULL,
             wrong_answer MEDIUMTEXT NULL,
@@ -705,9 +706,18 @@ def _ensure_wrong_book_table(db):
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             INDEX idx_user_id (user_id),
             INDEX idx_next_review_date (next_review_date),
+            INDEX idx_course_id (course_id),
             FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """)
+
+    cursor.execute("SHOW COLUMNS FROM wrong_book_entries LIKE 'course_id'")
+    if not cursor.fetchone():
+        cursor.execute("ALTER TABLE wrong_book_entries ADD COLUMN course_id INT NULL AFTER title")
+
+    cursor.execute("SHOW INDEX FROM wrong_book_entries WHERE Key_name = 'idx_course_id'")
+    if not cursor.fetchone():
+        cursor.execute("ALTER TABLE wrong_book_entries ADD INDEX idx_course_id (course_id)")
 
     cursor.execute("SHOW COLUMNS FROM wrong_book_entries LIKE 'image_path'")
     if not cursor.fetchone():
@@ -841,10 +851,20 @@ def wrong_book():
     _ensure_wrong_book_table(db)
     cursor = db.cursor()
 
+    cursor.execute("""
+        SELECT id, title, platform
+        FROM videos
+        WHERE user_id = %s AND status = 'active'
+        ORDER BY updated_at DESC, created_at DESC
+        LIMIT 100
+    """, (current_user.id,))
+    courses = cursor.fetchall()
+
     if request.method == 'POST':
         title = request.form.get('title', '').strip()
         knowledge_point = request.form.get('knowledge_point', '').strip()
         course_name = request.form.get('course_name', '').strip()
+        course_id = request.form.get('course_id', type=int)
         question_text = request.form.get('question_text', '').strip()
         wrong_answer = request.form.get('wrong_answer', '').strip()
         correct_answer = request.form.get('correct_answer', '').strip()
@@ -857,14 +877,27 @@ def wrong_book():
             flash('请先填写错题标题', 'danger')
             return redirect(url_for('stats.wrong_book'))
 
+        bound_course_name = course_name or None
+        if course_id:
+            cursor.execute("""
+                SELECT id, title
+                FROM videos
+                WHERE id = %s AND user_id = %s AND status = 'active'
+            """, (course_id, current_user.id))
+            course = cursor.fetchone()
+            if not course:
+                flash('所选课程不存在或无权限绑定', 'danger')
+                return redirect(url_for('stats.wrong_book'))
+            bound_course_name = course['title']
+
         next_review_date = datetime.now().date() + timedelta(days=1)
         cursor.execute("""
             INSERT INTO wrong_book_entries
-            (user_id, title, course_name, question_text, wrong_answer, correct_answer,
+            (user_id, title, course_id, course_name, question_text, wrong_answer, correct_answer,
              knowledge_point, error_reason, image_path, ai_analysis, mastery_level, next_review_date, status)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'active')
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'active')
         """, (
-            current_user.id, title, course_name or None, question_text or None,
+            current_user.id, title, course_id, bound_course_name, question_text or None,
             wrong_answer or None, correct_answer or None, knowledge_point or None,
             error_reason or None, image_path, ai_analysis or None,
             max(0, min(mastery_level, 100)), next_review_date
@@ -875,13 +908,14 @@ def wrong_book():
         return redirect(url_for('stats.wrong_book'))
 
     cursor.execute("""
-        SELECT *
-        FROM wrong_book_entries
-        WHERE user_id = %s
+        SELECT e.*, v.title AS bound_course_title
+        FROM wrong_book_entries e
+        LEFT JOIN videos v ON e.course_id = v.id AND v.user_id = e.user_id AND v.status = 'active'
+        WHERE e.user_id = %s
         ORDER BY
-            CASE WHEN next_review_date IS NULL THEN 1 ELSE 0 END,
-            next_review_date ASC,
-            updated_at DESC
+            CASE WHEN e.next_review_date IS NULL THEN 1 ELSE 0 END,
+            e.next_review_date ASC,
+            e.updated_at DESC
     """, (current_user.id,))
     entries = cursor.fetchall()
 
@@ -908,6 +942,7 @@ def wrong_book():
     return render_template(
         'stats/wrong_book.html',
         entries=entries,
+        courses=courses,
         weak_points=weak_points,
         due_count=due_count
     )
@@ -994,46 +1029,60 @@ def review_wrong_book_entry(entry_id):
     return redirect(url_for('stats.wrong_book'))
 
 
+@stats_bp.route('/wrong-book/<int:entry_id>/bind-course', methods=['POST'])
+@login_required
+def bind_wrong_book_course(entry_id):
+    db = get_db()
+    _ensure_wrong_book_table(db)
+    cursor = db.cursor()
+    course_id = request.form.get('course_id', type=int)
+    course_name = None
+
+    if course_id:
+        cursor.execute("""
+            SELECT id, title
+            FROM videos
+            WHERE id = %s AND user_id = %s AND status = 'active'
+        """, (course_id, current_user.id))
+        course = cursor.fetchone()
+        if not course:
+            cursor.close()
+            flash('所选课程不存在或无权限绑定', 'danger')
+            return redirect(url_for('stats.wrong_book'))
+        course_name = course['title']
+
+    cursor.execute("""
+        UPDATE wrong_book_entries
+        SET course_id = %s,
+            course_name = %s,
+            updated_at = NOW()
+        WHERE id = %s AND user_id = %s
+    """, (course_id, course_name, entry_id, current_user.id))
+    db.commit()
+    cursor.close()
+
+    flash('错题课程绑定已更新', 'success')
+    return redirect(url_for('stats.wrong_book'))
+
+
 @stats_bp.route('/supervision')
 @login_required
 def supervision():
     db = get_db()
-    tracker = get_study_tracker(get_db)
-    summary = tracker.get_today_study_time(current_user.id)
-    week_minutes = tracker.get_week_study_time(current_user.id)
-    streak_days = tracker.get_study_streak(current_user.id)
-    pomodoro_stats = PomodoroService.get_statistics(db, current_user.id, 7)
-
-    cursor = db.cursor()
-    cursor.execute("""
-        SELECT study_date, COALESCE(SUM(duration), 0) AS total_minutes
-        FROM study_records
-        WHERE user_id = %s AND study_date >= DATE_SUB(CURDATE(), INTERVAL 21 DAY)
-        GROUP BY study_date
-        ORDER BY study_date ASC
-    """, (current_user.id,))
-    rows = cursor.fetchall()
-    cursor.close()
-
-    study_days = {row['study_date']: int(row['total_minutes'] or 0) for row in rows}
-    habit_grid = []
-    for index in range(21):
-        day = datetime.now().date() - timedelta(days=20 - index)
-        minutes = study_days.get(day, 0)
-        habit_grid.append({
-            'date': day,
-            'label': day.strftime('%m-%d'),
-            'minutes': minutes,
-            'intensity': min(100, minutes * 2)
-        })
+    summary = PomodoroService.get_summary(db, current_user.id)
 
     return render_template(
         'stats/supervision.html',
-        today_minutes=summary,
-        week_minutes=week_minutes,
-        streak_days=streak_days,
-        pomodoro_stats=pomodoro_stats,
-        habit_grid=habit_grid
+        summary=summary,
+        today_minutes=summary['today_minutes'],
+        week_minutes=summary['week_minutes'],
+        streak_days=summary['streak_days'],
+        pomodoro_stats=summary['pomodoro_stats'],
+        habit_grid=summary['habit_grid'],
+        active_plans=summary['active_plans'],
+        courses=summary['courses'],
+        recent_sessions=summary['recent_sessions'],
+        current_session=summary['current_session']
     )
 
 

@@ -257,6 +257,7 @@ CREATE TABLE IF NOT EXISTS wrong_book_entries (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL COMMENT '用户ID',
     title VARCHAR(255) NOT NULL COMMENT '错题标题',
+    course_id INT DEFAULT NULL COMMENT '关联课程ID',
     course_name VARCHAR(255) DEFAULT NULL COMMENT '所属课程',
     question_text MEDIUMTEXT DEFAULT NULL COMMENT '题目内容',
     wrong_answer MEDIUMTEXT DEFAULT NULL COMMENT '错误答案',
@@ -271,6 +272,7 @@ CREATE TABLE IF NOT EXISTS wrong_book_entries (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_user_id (user_id),
     INDEX idx_next_review_date (next_review_date),
+    INDEX idx_course_id (course_id),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='错题本表';
 
@@ -308,7 +310,7 @@ CREATE TABLE IF NOT EXISTS study_records (
     progress INT NOT NULL DEFAULT 0 COMMENT '学习进度(%)',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uk_user_video_date (user_id, video_id, study_date),
+    UNIQUE KEY uk_user_video_date_plan (user_id, video_id, study_date, plan_id),
     INDEX idx_user (user_id),
     INDEX idx_video (video_id),
     INDEX idx_plan_id (plan_id),

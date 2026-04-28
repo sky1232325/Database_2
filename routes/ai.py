@@ -300,6 +300,7 @@ def _ensure_wrong_book_table(cursor):
             id INT AUTO_INCREMENT PRIMARY KEY,
             user_id INT NOT NULL,
             title VARCHAR(255) NOT NULL,
+            course_id INT NULL,
             course_name VARCHAR(255) NULL,
             question_text MEDIUMTEXT NULL,
             wrong_answer MEDIUMTEXT NULL,
@@ -314,9 +315,18 @@ def _ensure_wrong_book_table(cursor):
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             INDEX idx_user_id (user_id),
             INDEX idx_next_review_date (next_review_date),
+            INDEX idx_course_id (course_id),
             FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """)
+
+    cursor.execute("SHOW COLUMNS FROM wrong_book_entries LIKE 'course_id'")
+    if not cursor.fetchone():
+        cursor.execute("ALTER TABLE wrong_book_entries ADD COLUMN course_id INT NULL AFTER title")
+
+    cursor.execute("SHOW INDEX FROM wrong_book_entries WHERE Key_name = 'idx_course_id'")
+    if not cursor.fetchone():
+        cursor.execute("ALTER TABLE wrong_book_entries ADD INDEX idx_course_id (course_id)")
 
 
 def _create_wrong_book_entry(cursor, user_id, title, course_name='', question_text='', wrong_answer='',

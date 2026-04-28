@@ -1,12 +1,13 @@
 """
-番茄钟服务。
+Pomodoro sessions, focus statistics, and study-record synchronization.
 """
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from typing import Dict, List, Optional
 
 
 class PomodoroService:
-    """提供番茄钟会话、统计与学习计划联动能力。"""
+    """Keep focus sessions connected with courses and study plans."""
 
     WHITE_NOISE_TYPES = [
         'rain', 'coffee_shop', 'forest', 'ocean', 'piano',
@@ -19,16 +20,71 @@ class PomodoroService:
     STATUS_INTERRUPTED = 'interrupted'
 
     TASK_TYPE_CUSTOM = 'custom'
+    TASK_TYPE_COURSE = 'course'
     TASK_TYPE_STUDY_PLAN = 'study_plan'
+    VALID_TASK_TYPES = (TASK_TYPE_CUSTOM, TASK_TYPE_COURSE, TASK_TYPE_STUDY_PLAN)
+
+    @staticmethod
+    def _to_iso(value):
+        if isinstance(value, (datetime, date)):
+            return value.isoformat()
+        if isinstance(value, Decimal):
+            return float(value)
+        return value
+
+    @staticmethod
+    def _normalize_row(row: Optional[Dict]) -> Optional[Dict]:
+        if not row:
+            return None
+        normalized = dict(row)
+        for key, value in list(normalized.items()):
+            normalized[key] = PomodoroService._to_iso(value)
+        return normalized
 
     @staticmethod
     def _get_plan(cursor, user_id: int, plan_id: int) -> Optional[Dict]:
         cursor.execute("""
-            SELECT id, title, target_hours, completed_hours, progress, status
-            FROM study_plans
-            WHERE id = %s AND user_id = %s
+            SELECT sp.id, sp.title, sp.target_hours, sp.completed_hours, sp.progress,
+                   sp.status, sp.start_date, sp.end_date, sp.course_id,
+                   v.title AS course_title
+            FROM study_plans sp
+            LEFT JOIN videos v ON v.id = sp.course_id AND v.user_id = sp.user_id
+            WHERE sp.id = %s AND sp.user_id = %s
         """, (plan_id, user_id))
         return cursor.fetchone()
+
+    @staticmethod
+    def _get_course(cursor, user_id: int, course_id: int) -> Optional[Dict]:
+        cursor.execute("""
+            SELECT id, title, platform, is_manual_course,
+                   course_total_pages, course_completed_pages
+            FROM videos
+            WHERE id = %s AND user_id = %s AND status = 'active'
+        """, (course_id, user_id))
+        return cursor.fetchone()
+
+    @staticmethod
+    def _get_or_create_free_focus_course(cursor, user_id: int) -> int:
+        cursor.execute("""
+            SELECT id
+            FROM videos
+            WHERE user_id = %s
+              AND status = 'active'
+              AND url = 'system://free-focus'
+            LIMIT 1
+        """, (user_id,))
+        existing = cursor.fetchone()
+        if existing:
+            return existing['id']
+
+        cursor.execute("""
+            INSERT INTO videos
+            (user_id, title, description, url, platform, duration, status,
+             is_manual_course, course_total_pages, course_completed_pages, progress_updated_at)
+            VALUES (%s, '自由专注', '未绑定课程或计划的专注记录', 'system://free-focus',
+                    'system', 0, 'active', TRUE, 0, 0, NOW())
+        """, (user_id,))
+        return cursor.lastrowid
 
     @staticmethod
     def _get_plan_completed_minutes(cursor, user_id: int, plan_id: int) -> int:
@@ -37,24 +93,104 @@ class PomodoroService:
             FROM study_records
             WHERE user_id = %s AND plan_id = %s
         """, (user_id, plan_id))
-        study_row = cursor.fetchone() or {}
+        row = cursor.fetchone() or {}
+        return int(row.get('total_minutes') or 0)
 
-        cursor.execute("""
-            SELECT COALESCE(SUM(duration), 0) AS total_minutes
-            FROM pomodoro_sessions
-            WHERE user_id = %s
-              AND task_type = %s
-              AND task_id = %s
-              AND status = %s
-        """, (
-            user_id,
-            PomodoroService.TASK_TYPE_STUDY_PLAN,
-            plan_id,
-            PomodoroService.STATUS_COMPLETED
-        ))
-        pomodoro_row = cursor.fetchone() or {}
+    @staticmethod
+    def _resolve_target(cursor, user_id: int, session: Dict) -> Dict:
+        task_type = session.get('task_type') or PomodoroService.TASK_TYPE_CUSTOM
+        task_id = session.get('task_id')
+        result = {
+            'task_type': task_type,
+            'course_id': None,
+            'course_title': None,
+            'plan_id': None,
+            'plan_title': None
+        }
 
-        return int(study_row.get('total_minutes') or 0) + int(pomodoro_row.get('total_minutes') or 0)
+        if task_type == PomodoroService.TASK_TYPE_STUDY_PLAN and task_id:
+            plan = PomodoroService._get_plan(cursor, user_id, int(task_id))
+            if plan:
+                result['plan_id'] = plan['id']
+                result['plan_title'] = plan['title']
+                if plan.get('course_id'):
+                    result['course_id'] = plan['course_id']
+                    result['course_title'] = plan.get('course_title')
+
+        elif task_type == PomodoroService.TASK_TYPE_COURSE and task_id:
+            course = PomodoroService._get_course(cursor, user_id, int(task_id))
+            if course:
+                result['course_id'] = course['id']
+                result['course_title'] = course['title']
+
+        if not result['course_id']:
+            result['course_id'] = PomodoroService._get_or_create_free_focus_course(cursor, user_id)
+            result['course_title'] = '自由专注'
+
+        return result
+
+    @staticmethod
+    def _record_study_minutes(cursor, user_id: int, session: Dict, focus_minutes: int) -> Dict:
+        target = PomodoroService._resolve_target(cursor, user_id, session)
+        plan_id = target.get('plan_id')
+        if plan_id is None:
+            cursor.execute("""
+                SELECT id, duration, progress, plan_id
+                FROM study_records
+                WHERE user_id = %s
+                  AND video_id = %s
+                  AND study_date = CURDATE()
+                  AND plan_id IS NULL
+                LIMIT 1
+            """, (user_id, target['course_id']))
+        else:
+            cursor.execute("""
+                SELECT id, duration, progress, plan_id
+                FROM study_records
+                WHERE user_id = %s
+                  AND video_id = %s
+                  AND study_date = CURDATE()
+                  AND plan_id = %s
+                LIMIT 1
+            """, (user_id, target['course_id'], plan_id))
+        existing = cursor.fetchone()
+
+        if existing:
+            cursor.execute("""
+                UPDATE study_records
+                SET duration = duration + %s,
+                    updated_at = NOW()
+                WHERE id = %s
+            """, (focus_minutes, existing['id']))
+            record_id = existing['id']
+        else:
+            cursor.execute("""
+                INSERT INTO study_records
+                (user_id, video_id, plan_id, study_date, duration, progress, created_at)
+                VALUES (%s, %s, %s, CURDATE(), %s, 0, NOW())
+            """, (user_id, target['course_id'], plan_id, focus_minutes))
+            record_id = cursor.lastrowid
+
+        target['record_id'] = record_id
+        target['focus_minutes'] = focus_minutes
+        return target
+
+    @staticmethod
+    def _build_today_goal(current_session: Optional[Dict], today_minutes: int, week_focus_minutes: int) -> Dict:
+        goal_type = (current_session or {}).get('goal_type') or 'normal'
+        target_hours = float((current_session or {}).get('goal_target_hours') or 0)
+        deadline = PomodoroService._to_iso((current_session or {}).get('goal_deadline'))
+        tracked_minutes = today_minutes if goal_type == 'habit' else week_focus_minutes
+        target_minutes = int(target_hours * 60) if target_hours else 0
+        progress_percent = min(100, round(tracked_minutes / target_minutes * 100, 1)) if target_minutes else 0
+        return {
+            'goal_type': goal_type,
+            'target_hours': target_hours,
+            'deadline': deadline,
+            'tracked_minutes': tracked_minutes,
+            'target_minutes': target_minutes,
+            'progress_percent': progress_percent
+        }
 
     @staticmethod
     def sync_plan_progress(conn, user_id: int, plan_id: int) -> Optional[Dict]:
@@ -68,18 +204,25 @@ class PomodoroService:
             completed_hours = round(completed_minutes / 60, 1)
             target_hours = float(plan.get('target_hours') or 0)
             progress = min(100, round((completed_hours / target_hours) * 100, 1)) if target_hours > 0 else 0
+            status = 'completed' if target_hours > 0 and progress >= 100 else plan.get('status') or 'active'
 
             cursor.execute("""
                 UPDATE study_plans
                 SET completed_hours = %s,
-                    progress = %s
+                    progress = %s,
+                    status = %s,
+                    completed_at = CASE
+                        WHEN %s = 'completed' AND completed_at IS NULL THEN NOW()
+                        ELSE completed_at
+                    END
                 WHERE id = %s AND user_id = %s
-            """, (completed_hours, progress, plan_id, user_id))
+            """, (completed_hours, progress, status, status, plan_id, user_id))
 
             plan['completed_minutes'] = completed_minutes
             plan['completed_hours'] = completed_hours
             plan['progress'] = progress
-            return plan
+            plan['status'] = status
+            return PomodoroService._normalize_row(plan)
         finally:
             cursor.close()
 
@@ -112,33 +255,37 @@ class PomodoroService:
                 ORDER BY created_at DESC
                 LIMIT 1
             """, (user_id,))
-            active_session = cursor.fetchone()
+            if cursor.fetchone():
+                return {'success': False, 'message': '当前有进行中的专注，请先完成或中断'}
 
-            if active_session:
-                return {
-                    'success': False,
-                    'message': '当前还有进行中的番茄钟，请先完成或中断它'
-                }
-
-            if task_type not in (PomodoroService.TASK_TYPE_CUSTOM, PomodoroService.TASK_TYPE_STUDY_PLAN):
-                return {'success': False, 'message': '不支持的番茄钟任务类型'}
-
+            task_type = task_type if task_type in PomodoroService.VALID_TASK_TYPES else PomodoroService.TASK_TYPE_CUSTOM
             if timer_mode not in ('countdown', 'countup', 'none'):
                 timer_mode = 'countdown'
             if goal_type not in ('normal', 'deadline', 'habit'):
                 goal_type = 'normal'
 
             plan = None
+            course = None
             if task_type == PomodoroService.TASK_TYPE_STUDY_PLAN:
                 try:
                     task_id = int(task_id)
                 except (TypeError, ValueError):
-                    return {'success': False, 'message': '学习计划不存在'}
-
+                    return {'success': False, 'message': '请选择有效的学习计划'}
                 plan = PomodoroService._get_plan(cursor, user_id, task_id)
                 if not plan:
                     return {'success': False, 'message': '学习计划不存在'}
                 task_name = task_name or plan['title']
+            elif task_type == PomodoroService.TASK_TYPE_COURSE:
+                try:
+                    task_id = int(task_id)
+                except (TypeError, ValueError):
+                    return {'success': False, 'message': '请选择有效的课程'}
+                course = PomodoroService._get_course(cursor, user_id, task_id)
+                if not course:
+                    return {'success': False, 'message': '课程不存在'}
+                task_name = task_name or course['title']
+            else:
+                task_id = None
 
             cursor.execute("""
                 INSERT INTO pomodoro_sessions
@@ -155,8 +302,8 @@ class PomodoroService:
                 white_noise,
                 timer_mode,
                 goal_type,
-                goal_target_hours,
-                goal_deadline
+                goal_target_hours or None,
+                goal_deadline or None
             ))
             session_id = cursor.lastrowid
             conn.commit()
@@ -168,12 +315,16 @@ class PomodoroService:
                 'task_type': task_type,
                 'task_id': task_id,
                 'plan_title': plan['title'] if plan else None,
+                'course_id': (plan or {}).get('course_id') or (course or {}).get('id'),
+                'course_title': (course or plan or {}).get('course_title') or (course or {}).get('title'),
+                'remaining_hours': round(max(float((plan or {}).get('target_hours') or 0) - float((plan or {}).get('completed_hours') or 0), 0), 1) if plan else None,
                 'duration': duration,
                 'white_noise': white_noise,
                 'timer_mode': timer_mode,
                 'goal_type': goal_type,
                 'goal_target_hours': goal_target_hours,
                 'goal_deadline': str(goal_deadline) if goal_deadline else None,
+                'plan_end_date': PomodoroService._to_iso((plan or {}).get('end_date')),
                 'started_at': datetime.now().isoformat()
             }
         except Exception as exc:
@@ -193,19 +344,21 @@ class PomodoroService:
             session = cursor.fetchone()
 
             if not session:
-                return {'success': False, 'message': '会话不存在'}
+                return {'success': False, 'message': '专注记录不存在'}
             if session['status'] != PomodoroService.STATUS_WORKING:
-                return {'success': False, 'message': '当前会话状态不允许完成'}
+                return {'success': False, 'message': '当前专注不能重复完成'}
+
+            focus_minutes = int(session.get('duration') or 25)
+            if session.get('timer_mode') in ('countup', 'none') and session.get('started_at'):
+                focus_minutes = max(1, int((datetime.now() - session['started_at']).total_seconds() // 60))
+
+            study_record = PomodoroService._record_study_minutes(cursor, user_id, session, focus_minutes)
 
             cursor.execute("""
                 UPDATE pomodoro_sessions
                 SET status = %s, completed_at = NOW()
                 WHERE id = %s
             """, (PomodoroService.STATUS_COMPLETED, session_id))
-
-            focus_minutes = session['duration']
-            if session.get('timer_mode') in ('countup', 'none') and session.get('started_at'):
-                focus_minutes = max(1, int((datetime.now() - session['started_at']).total_seconds() // 60))
 
             PomodoroService._upsert_daily_statistics(
                 cursor,
@@ -218,19 +371,21 @@ class PomodoroService:
 
             cursor.execute("""
                 UPDATE users
-                SET exp = exp + 10
+                SET exp = exp + %s
                 WHERE id = %s
-            """, (user_id,))
+            """, (max(10, focus_minutes * 2), user_id))
 
             plan_progress = None
-            if session.get('task_type') == PomodoroService.TASK_TYPE_STUDY_PLAN and session.get('task_id'):
-                plan_progress = PomodoroService.sync_plan_progress(conn, user_id, session['task_id'])
+            if study_record.get('plan_id'):
+                plan_progress = PomodoroService.sync_plan_progress(conn, user_id, study_record['plan_id'])
 
             conn.commit()
             return {
                 'success': True,
-                'message': '番茄钟已完成，获得 10 点经验',
-                'exp_gained': 10,
+                'message': '已记录本次专注',
+                'exp_gained': max(10, focus_minutes * 2),
+                'focus_minutes': focus_minutes,
+                'study_record': study_record,
                 'plan_progress': plan_progress
             }
         except Exception as exc:
@@ -257,7 +412,7 @@ class PomodoroService:
             ))
 
             if cursor.rowcount == 0:
-                return {'success': False, 'message': '会话不存在或状态不正确'}
+                return {'success': False, 'message': '专注记录不存在或已结束'}
 
             PomodoroService._upsert_daily_statistics(
                 cursor,
@@ -268,7 +423,7 @@ class PomodoroService:
                 focus_time_delta=0
             )
             conn.commit()
-            return {'success': True, 'message': '番茄钟已中断'}
+            return {'success': True, 'message': '已中断本次专注'}
         except Exception as exc:
             conn.rollback()
             return {'success': False, 'message': str(exc)}
@@ -293,18 +448,32 @@ class PomodoroService:
             if started_at:
                 elapsed = (datetime.now() - started_at).total_seconds() / 60
                 session['elapsed_minutes'] = max(0, int(elapsed))
-                session['remaining_minutes'] = max(0, session['duration'] - int(elapsed))
+                session['remaining_minutes'] = max(0, int(session['duration'] or 0) - int(elapsed))
             else:
                 session['elapsed_minutes'] = 0
-                session['remaining_minutes'] = session['duration']
+                session['remaining_minutes'] = session.get('duration') or 25
 
             if session.get('task_type') == PomodoroService.TASK_TYPE_STUDY_PLAN and session.get('task_id'):
                 plan = PomodoroService._get_plan(cursor, user_id, session['task_id'])
                 if plan:
                     session['plan_title'] = plan['title']
                     session['plan_status'] = plan['status']
+                    session['course_id'] = plan.get('course_id')
+                    session['course_title'] = plan.get('course_title')
+                    session['target_hours'] = float(plan.get('target_hours') or 0)
+                    session['completed_hours'] = round(PomodoroService._get_plan_completed_minutes(cursor, user_id, plan['id']) / 60, 1)
+                    session['remaining_hours'] = round(max(session['target_hours'] - session['completed_hours'], 0), 1)
+                    session['plan_end_date'] = plan.get('end_date')
+            elif session.get('task_type') == PomodoroService.TASK_TYPE_COURSE and session.get('task_id'):
+                course = PomodoroService._get_course(cursor, user_id, session['task_id'])
+                if course:
+                    session['course_id'] = course['id']
+                    session['course_title'] = course['title']
+                    total_pages = int(course.get('course_total_pages') or 0)
+                    completed_pages = int(course.get('course_completed_pages') or 0)
+                    session['course_progress_percent'] = round((completed_pages / total_pages) * 100, 1) if total_pages else 0
 
-            return session
+            return PomodoroService._normalize_row(session)
         finally:
             cursor.close()
 
@@ -319,7 +488,7 @@ class PomodoroService:
                 WHERE user_id = %s AND stat_date >= %s
                 ORDER BY stat_date
             """, (user_id, start_date))
-            rows = cursor.fetchall()
+            rows = [PomodoroService._normalize_row(row) for row in cursor.fetchall()]
 
             total_completed = sum((row.get('completed_count') or 0) for row in rows)
             total_interrupted = sum((row.get('interrupted_count') or 0) for row in rows)
@@ -339,8 +508,152 @@ class PomodoroService:
                 'total_focus_time': total_focus_time,
                 'max_continuous_days': streak_row.get('max_continuous') or 0,
                 'completion_rate': round(
-                    total_completed / (total_completed + total_interrupted) * 100, 2
+                    total_completed / (total_completed + total_interrupted) * 100, 1
                 ) if (total_completed + total_interrupted) > 0 else 0
+            }
+        finally:
+            cursor.close()
+
+    @staticmethod
+    def get_summary(conn, user_id: int) -> Dict:
+        cursor = conn.cursor()
+        try:
+            today = date.today()
+            cursor.execute("""
+                SELECT COALESCE(SUM(duration), 0) AS total
+                FROM study_records
+                WHERE user_id = %s AND study_date = CURDATE()
+            """, (user_id,))
+            today_minutes = int((cursor.fetchone() or {}).get('total') or 0)
+
+            cursor.execute("""
+                SELECT COALESCE(SUM(duration), 0) AS total
+                FROM study_records
+                WHERE user_id = %s AND study_date >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)
+            """, (user_id,))
+            week_minutes = int((cursor.fetchone() or {}).get('total') or 0)
+
+            cursor.execute("""
+                SELECT DISTINCT study_date
+                FROM study_records
+                WHERE user_id = %s
+                ORDER BY study_date DESC
+                LIMIT 365
+            """, (user_id,))
+            dates = [row['study_date'] for row in cursor.fetchall()]
+            streak_days = 0
+            for index, item in enumerate(dates):
+                if item == today - timedelta(days=index):
+                    streak_days += 1
+                else:
+                    break
+
+            cursor.execute("""
+                SELECT study_date, COALESCE(SUM(duration), 0) AS total_minutes
+                FROM study_records
+                WHERE user_id = %s AND study_date >= DATE_SUB(CURDATE(), INTERVAL 21 DAY)
+                GROUP BY study_date
+                ORDER BY study_date ASC
+            """, (user_id,))
+            heat_rows = cursor.fetchall()
+            heat_map = {row['study_date']: int(row['total_minutes'] or 0) for row in heat_rows}
+            habit_grid = []
+            for index in range(21):
+                day = today - timedelta(days=20 - index)
+                minutes = heat_map.get(day, 0)
+                habit_grid.append({
+                    'date': day.isoformat(),
+                    'label': day.strftime('%m-%d'),
+                    'minutes': minutes,
+                    'intensity': min(100, minutes * 2)
+                })
+
+            cursor.execute("""
+                SELECT sp.id, sp.title, sp.target_hours, sp.completed_hours, sp.progress,
+                       sp.status, sp.start_date, sp.end_date, sp.course_id,
+                       v.title AS course_title
+                FROM study_plans sp
+                LEFT JOIN videos v ON v.id = sp.course_id AND v.user_id = sp.user_id
+                WHERE sp.user_id = %s AND sp.status = 'active'
+                ORDER BY sp.end_date ASC, sp.created_at DESC
+                LIMIT 8
+            """, (user_id,))
+            active_plans = []
+            for plan in cursor.fetchall():
+                completed_minutes = PomodoroService._get_plan_completed_minutes(cursor, user_id, plan['id'])
+                target_hours = float(plan.get('target_hours') or 0)
+                completed_hours = round(completed_minutes / 60, 1)
+                active_plans.append({
+                    'id': plan['id'],
+                    'title': plan['title'],
+                    'course_id': plan.get('course_id'),
+                    'course_title': plan.get('course_title'),
+                    'target_hours': float(plan.get('target_hours') or 0),
+                    'completed_hours': completed_hours,
+                    'remaining_hours': round(max(target_hours - completed_hours, 0), 1),
+                    'progress': min(100, round((completed_hours / target_hours) * 100, 1)) if target_hours else 0,
+                    'start_date': PomodoroService._to_iso(plan.get('start_date')),
+                    'end_date': PomodoroService._to_iso(plan.get('end_date'))
+                })
+
+            cursor.execute("""
+                SELECT id, title, platform, is_manual_course,
+                       course_total_pages, course_completed_pages
+                FROM videos
+                WHERE user_id = %s AND status = 'active'
+                ORDER BY updated_at DESC, created_at DESC
+                LIMIT 20
+            """, (user_id,))
+            courses = []
+            for course in cursor.fetchall():
+                total_pages = int(course.get('course_total_pages') or 0)
+                completed_pages = int(course.get('course_completed_pages') or 0)
+                courses.append({
+                    'id': course['id'],
+                    'title': course['title'],
+                    'platform': course.get('platform'),
+                    'is_manual_course': bool(course.get('is_manual_course')),
+                    'progress_percent': round((completed_pages / total_pages) * 100, 1) if total_pages else 0
+                })
+
+            cursor.execute("""
+                SELECT ps.id, ps.task_name, ps.task_type, ps.task_id, ps.duration,
+                       ps.timer_mode, ps.goal_type, ps.goal_target_hours, ps.goal_deadline,
+                       ps.status, ps.started_at, ps.completed_at,
+                       sp.title AS plan_title,
+                       COALESCE(vp.title, vc.title) AS course_title
+                FROM pomodoro_sessions ps
+                LEFT JOIN study_plans sp
+                    ON ps.task_type = 'study_plan' AND ps.task_id = sp.id AND sp.user_id = ps.user_id
+                LEFT JOIN videos vp
+                    ON sp.course_id = vp.id AND vp.user_id = ps.user_id
+                LEFT JOIN videos vc
+                    ON ps.task_type = 'course' AND ps.task_id = vc.id AND vc.user_id = ps.user_id
+                WHERE ps.user_id = %s
+                ORDER BY ps.created_at DESC
+                LIMIT 8
+            """, (user_id,))
+            recent_sessions = [PomodoroService._normalize_row(row) for row in cursor.fetchall()]
+
+            stats = PomodoroService.get_statistics(conn, user_id, 7)
+            current_session = PomodoroService.get_current_session(conn, user_id)
+            today_goal = PomodoroService._build_today_goal(
+                current_session,
+                today_minutes=today_minutes,
+                week_focus_minutes=int(stats.get('total_focus_time') or 0)
+            )
+
+            return {
+                'today_minutes': today_minutes,
+                'week_minutes': week_minutes,
+                'streak_days': streak_days,
+                'today_goal': today_goal,
+                'pomodoro_stats': stats,
+                'current_session': current_session,
+                'habit_grid': habit_grid,
+                'active_plans': active_plans,
+                'courses': courses,
+                'recent_sessions': recent_sessions
             }
         finally:
             cursor.close()

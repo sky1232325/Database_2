@@ -127,6 +127,8 @@
 </div>
 
 <script>
+const rawNoteContent = {{ (note.content or '')|tojson }};
+
 function deleteNote(noteId) {
     if (confirm('确定要删除这条笔记吗?此操作不可恢复!')) {
         fetch(`/note/delete/${noteId}`, {
@@ -174,7 +176,7 @@ function togglePublic(noteId) {
 
 // 辅助分析功能
 function aiAnalyze(type) {
-    const content = `{{ note.content|safe }}`.replace(/<[^>]*>/g, ''); // 移除HTML标签
+    const content = String(rawNoteContent || '').replace(/<[^>]*>/g, ''); // 移除HTML标签
     const resultArea = document.getElementById('aiResultArea');
     const resultContent = document.getElementById('aiResultContent');
     

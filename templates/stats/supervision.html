@@ -4,50 +4,181 @@
 
 {% block extra_css %}
 <style>
-    .supervision-grid {
+    .focus-shell,
+    .focus-stack,
+    .goal-meter,
+    .record-list,
+    .plan-focus-list,
+    .heat-grid {
         display: grid;
-        grid-template-columns: 1.1fr 0.9fr;
         gap: 1rem;
     }
 
-    .super-card {
+    .focus-top {
+        display: grid;
+        grid-template-columns: minmax(0, 1.2fr) minmax(320px, 0.95fr) minmax(320px, 0.85fr);
+        gap: 1rem;
+        align-items: start;
+    }
+
+    .focus-player {
+        padding: 1.15rem;
+        color: #fff;
+        background: linear-gradient(135deg, #183153, #0f8b8d);
+    }
+
+    .focus-head,
+    .focus-actions,
+    .mode-row,
+    .focus-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+        align-items: center;
+    }
+
+    .focus-head {
+        justify-content: space-between;
+    }
+
+    .focus-time {
+        margin: 1rem 0 0.65rem;
+        font-size: clamp(3rem, 10vw, 6.8rem);
+        font-weight: 900;
+        line-height: 0.94;
+        letter-spacing: -0.04em;
+    }
+
+    .focus-meta {
+        color: rgba(255, 255, 255, 0.82);
+        min-height: 3rem;
+        line-height: 1.7;
+    }
+
+    .focus-tags .badge {
+        font-weight: 600;
+    }
+
+    .task-card,
+    .goal-card {
         padding: 1rem;
     }
 
-    .stats-strip {
+    .setup-field,
+    .insight-card {
         display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 0.85rem;
+        gap: 0.35rem;
     }
 
-    .stats-box {
-        padding: 1rem;
-        border-radius: 8px;
-        background: rgba(255, 255, 255, 0.82);
+    .setup-field label {
+        color: var(--muted);
+        font-size: 0.86rem;
     }
 
-    .habit-grid {
+    .insight-card {
+        padding: 0.9rem;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: rgba(238, 245, 255, 0.76);
+    }
+
+    .insight-card strong {
+        display: block;
+    }
+
+    .goal-meter {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.75rem;
+    }
+
+    .goal-meter .goal-stat,
+    .record-row,
+    .plan-focus-row {
+        padding: 0.85rem;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.76);
+    }
+
+    .goal-meter strong {
+        display: block;
+        font-size: 1.35rem;
+    }
+
+    .goal-helper {
+        color: var(--muted);
+        line-height: 1.7;
+    }
+
+    .focus-bottom {
         display: grid;
+        grid-template-columns: minmax(0, 1fr) 360px;
+        gap: 1rem;
+        align-items: start;
+    }
+
+    .heat-grid {
         grid-template-columns: repeat(7, minmax(0, 1fr));
-        gap: 0.7rem;
+        gap: 0.55rem;
     }
 
-    .habit-cell {
-        padding: 0.8rem;
-        border-radius: 8px;
-        background: rgba(238, 245, 255, 0.72);
-        min-height: 92px;
+    .heat-cell {
+        min-height: 84px;
+        display: grid;
+        align-content: space-between;
+        gap: 0.75rem;
+        padding: 0.7rem;
+        border-radius: 10px;
+        background: rgba(238, 245, 255, 0.82);
     }
 
-    @media (max-width: 1100px) {
-        .supervision-grid {
+    .heat-cell .bar {
+        height: 8px;
+        border-radius: 999px;
+        background: rgba(24, 49, 83, 0.14);
+        overflow: hidden;
+    }
+
+    .heat-cell .bar span {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, #2d72d9, #0f8b8d);
+    }
+
+    .record-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.75rem;
+        align-items: center;
+    }
+
+    .record-row strong,
+    .plan-focus-row strong {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .empty-soft {
+        padding: 1rem;
+        border: 1px dashed var(--line-strong);
+        border-radius: 10px;
+        color: var(--muted);
+        background: rgba(255, 255, 255, 0.58);
+    }
+
+    @media (max-width: 1280px) {
+        .focus-top,
+        .focus-bottom {
             grid-template-columns: 1fr;
         }
     }
 
-    @media (max-width: 768px) {
-        .stats-strip,
-        .habit-grid {
+    @media (max-width: 760px) {
+        .goal-meter,
+        .heat-grid {
             grid-template-columns: repeat(2, minmax(0, 1fr));
         }
     }
@@ -55,103 +186,657 @@
 {% endblock %}
 
 {% block content %}
-<section class="stats-strip mb-3">
-    <div class="glass-card stats-box">
-        <div class="text-muted small">今日学习</div>
-        <div class="fs-2 fw-bold">{{ (today_minutes / 60)|round(1) }}h</div>
-    </div>
-    <div class="glass-card stats-box">
-        <div class="text-muted small">本周学习</div>
-        <div class="fs-2 fw-bold">{{ (week_minutes / 60)|round(1) }}h</div>
-    </div>
-    <div class="glass-card stats-box">
-        <div class="text-muted small">连续学习</div>
-        <div class="fs-2 fw-bold">{{ streak_days }} 天</div>
-    </div>
-    <div class="glass-card stats-box">
-        <div class="text-muted small">番茄完成率</div>
-        <div class="fs-2 fw-bold">{{ pomodoro_stats.completion_rate }}%</div>
-    </div>
-</section>
-
-<section class="supervision-grid">
-    <div class="glass-card super-card">
-        <div class="d-flex justify-content-between align-items-center gap-3 flex-wrap">
-            <div class="section-chip">专注记录</div>
-            <div class="d-flex gap-2 flex-wrap">
-                <button id="checkInBtn" class="btn btn-primary px-4">今日打卡</button>
-                <button class="btn btn-outline-primary px-4" type="button" id="openPomodoroFromPage">打开番茄钟</button>
-            </div>
-        </div>
-        <div id="checkInMessage" class="small text-muted mt-3"></div>
-
-        <div class="section-chip mt-4">21 天记录</div>
-        <div class="habit-grid mt-3">
-            {% for item in habit_grid %}
-            <div class="habit-cell">
-                <div class="d-flex justify-content-between align-items-center">
-                    <strong>{{ item.label }}</strong>
-                    <span class="badge text-bg-light">{{ item.minutes }}m</span>
+<div class="focus-shell" id="supervisionApp">
+    <section class="focus-top">
+        <article class="card focus-player">
+            <div class="focus-head">
+                <div>
+                    <div class="text-white-50 small">当前专注</div>
+                    <strong id="focusState">未开始</strong>
                 </div>
-                <div class="progress mt-3" style="height: 8px;">
-                    <div class="progress-bar" style="width: {{ item.intensity }}%; background: linear-gradient(90deg, #183153, #e97039);"></div>
+                <a class="btn btn-light btn-sm" href="{{ url_for('stats.planner_showcase') }}">打开学习规划</a>
+            </div>
+
+            <div class="focus-time" id="focusTime">25:00</div>
+            <div class="focus-meta" id="focusMeta">选择课程、计划或自由任务后开始专注。</div>
+
+            <div class="focus-tags mb-3">
+                <span class="badge text-bg-light" id="focusGoalTag">普通番茄钟</span>
+                <span class="badge text-bg-light" id="focusTimerTag">倒计时</span>
+            </div>
+
+            <div class="focus-actions">
+                <button class="btn btn-light px-4" type="button" id="superStart">开始</button>
+                <button class="btn btn-outline-light px-4" type="button" id="superComplete" disabled>完成</button>
+                <button class="btn btn-outline-light px-4" type="button" id="superInterrupt" disabled>中断</button>
+            </div>
+        </article>
+
+        <section class="card task-card">
+            <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h1 class="h5 mb-1">任务绑定</h1>
+                    <div class="text-muted small">课程、计划和自由专注共用一套记录。</div>
                 </div>
             </div>
-            {% endfor %}
-        </div>
-    </div>
 
-    <div class="glass-card super-card">
-        <div class="section-chip">专注统计</div>
-        <div class="mt-3">
-            <div class="d-flex justify-content-between mb-2">
-                <span>已完成番茄</span>
-                <strong>{{ pomodoro_stats.total_completed }}</strong>
+            <div class="focus-stack">
+                <div class="setup-field">
+                    <label for="superPlan">学习计划</label>
+                    <select class="form-select" id="superPlan">
+                        <option value="">不绑定计划</option>
+                        {% for plan in active_plans %}
+                        <option
+                            value="{{ plan.id }}"
+                            data-course-id="{{ plan.course_id or '' }}"
+                            data-course-title="{{ plan.course_title or '' }}"
+                            data-target-hours="{{ plan.target_hours or 0 }}"
+                            data-completed-hours="{{ plan.completed_hours or 0 }}"
+                            data-remaining-hours="{{ plan.remaining_hours or 0 }}"
+                            data-end-date="{{ plan.end_date or '' }}"
+                        >
+                            {{ plan.title }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="setup-field">
+                    <label for="superCourse">课程</label>
+                    <select class="form-select" id="superCourse">
+                        <option value="">不绑定课程</option>
+                        {% for course in courses %}
+                        <option
+                            value="{{ course.id }}"
+                            data-platform="{{ course.platform or '' }}"
+                            data-progress-percent="{{ course.progress_percent or 0 }}"
+                        >
+                            {{ course.title }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="setup-field">
+                    <label for="superTask">任务名</label>
+                    <input class="form-control" id="superTask" placeholder="例如：线代第 3 章刷题">
+                </div>
+
+                <div class="insight-card" id="planInsight">
+                    <strong>自由专注</strong>
+                    <span class="text-muted small">未绑定课程或计划时，会自动归入系统课程“自由专注”。</span>
+                </div>
             </div>
-            <div class="d-flex justify-content-between mb-2">
-                <span>专注分钟</span>
-                <strong>{{ pomodoro_stats.total_focus_time }}</strong>
+        </section>
+
+        <aside class="card goal-card">
+            <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h2 class="h5 mb-1">目标与模式</h2>
+                    <div class="text-muted small" id="goalHelper">普通番茄钟会直接累计到今日和本周学习时长。</div>
+                </div>
+                <span class="badge text-bg-light" id="superGoalBadge">普通</span>
             </div>
-            <div class="d-flex justify-content-between mb-2">
-                <span>最长连续</span>
-                <strong>{{ pomodoro_stats.max_continuous_days }} 天</strong>
+
+            <div class="goal-meter mb-3">
+                <div class="goal-stat">
+                    <span class="text-muted small">今日完成</span>
+                    <strong id="todayHours">{{ (today_minutes / 60)|round(1) }}h</strong>
+                </div>
+                <div class="goal-stat">
+                    <span class="text-muted small">本周累计</span>
+                    <strong id="weekHours">{{ (week_minutes / 60)|round(1) }}h</strong>
+                </div>
+                <div class="goal-stat">
+                    <span class="text-muted small">连续天数</span>
+                    <strong id="streakDays">{{ streak_days }}天</strong>
+                </div>
             </div>
-            <div class="d-flex justify-content-between mb-2">
-                <span>中断次数</span>
-                <strong>{{ pomodoro_stats.total_interrupted }}</strong>
+
+            <div class="mode-row mb-3" role="group" aria-label="目标类型">
+                <button type="button" class="btn btn-outline-secondary active" data-super-goal="normal">普通番茄钟</button>
+                <button type="button" class="btn btn-outline-secondary" data-super-goal="deadline">定目标</button>
+                <button type="button" class="btn btn-outline-secondary" data-super-goal="habit">养习惯</button>
+            </div>
+
+            <div class="row g-2 mb-3" id="superGoalFields" hidden>
+                <div class="col-7">
+                    <input id="superTargetHours" type="number" min="0.5" step="0.5" class="form-control" placeholder="目标小时">
+                </div>
+                <div class="col-5">
+                    <input id="superDeadline" type="date" class="form-control">
+                </div>
+            </div>
+
+            <div class="progress mb-3" style="height: 10px;">
+                <div class="progress-bar" id="goalProgress" style="width: 0%;"></div>
+            </div>
+
+            <div class="mode-row mb-3" role="group" aria-label="计时方式">
+                <button type="button" class="btn btn-outline-secondary active" data-super-timer="countdown">倒计时</button>
+                <button type="button" class="btn btn-outline-secondary" data-super-timer="countup">正计时</button>
+                <button type="button" class="btn btn-outline-secondary" data-super-timer="none">不计时</button>
+            </div>
+
+            <div class="mode-row" role="group" aria-label="预设时长">
+                <button type="button" class="btn btn-outline-secondary active" data-super-duration="25">25 分钟</button>
+                <button type="button" class="btn btn-outline-secondary" data-super-duration="45">45 分钟</button>
+                <button type="button" class="btn btn-outline-secondary" data-super-duration="60">60 分钟</button>
+            </div>
+        </aside>
+    </section>
+
+    <section class="focus-bottom">
+        <div class="card">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+                    <div>
+                        <h2 class="h5 mb-1">21 天热力</h2>
+                        <div class="text-muted small">每次完成专注后都会写入学习记录。</div>
+                    </div>
+                    <span class="text-muted small">分钟</span>
+                </div>
+                <div class="heat-grid" id="heatGrid">
+                    {% for item in habit_grid %}
+                    <div class="heat-cell">
+                        <div class="d-flex justify-content-between gap-2">
+                            <strong>{{ item.label }}</strong>
+                            <span class="small text-muted">{{ item.minutes }}</span>
+                        </div>
+                        <div class="bar"><span style="width: {{ item.intensity }}%;"></span></div>
+                    </div>
+                    {% endfor %}
+                </div>
             </div>
         </div>
 
-        <div class="mt-4 p-4 rounded-4" style="background: rgba(238,245,255,0.72);">
-            <div class="fw-semibold">执行建议</div>
-            <div class="small text-muted mt-2">
-                如果今天还没进入状态，先开启 25 分钟番茄钟，再把接下来的任务拆成更短的动作。
+        <aside class="card">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+                    <h2 class="h5 mb-0">关联计划进度</h2>
+                    <span class="badge text-bg-light">{{ active_plans|length }}</span>
+                </div>
+                <div class="plan-focus-list" id="planList">
+                    {% for plan in active_plans[:4] %}
+                    <div class="plan-focus-row">
+                        <div class="d-flex justify-content-between gap-2">
+                            <strong>{{ plan.title }}</strong>
+                            <span class="small text-muted">{{ plan.progress }}%</span>
+                        </div>
+                        <div class="progress mt-2" style="height: 8px;">
+                            <div class="progress-bar" style="width: {{ plan.progress }}%;"></div>
+                        </div>
+                        <div class="small text-muted mt-2">{{ plan.completed_hours }}h / {{ plan.target_hours }}h</div>
+                    </div>
+                    {% else %}
+                    <div class="empty-soft">暂无进行中的学习计划。</div>
+                    {% endfor %}
+                </div>
+            </div>
+        </aside>
+    </section>
+
+    <section class="card">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h2 class="h5 mb-1">最近专注</h2>
+                    <div class="text-muted small">完成后会同步到学习时长、课程统计和计划进度。</div>
+                </div>
+            </div>
+            <div class="record-list" id="recentSessions">
+                {% for item in recent_sessions %}
+                <div class="record-row">
+                    <div>
+                        <strong>{{ item.task_name or '专注学习' }}</strong>
+                        <span class="small text-muted">{{ item.plan_title or item.course_title or item.task_type }} · {{ item.status }}</span>
+                    </div>
+                    <span class="badge text-bg-light">{{ item.duration }}m</span>
+                </div>
+                {% else %}
+                <div class="empty-soft">还没有专注记录。</div>
+                {% endfor %}
             </div>
         </div>
-    </div>
-</section>
+    </section>
+</div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
 (() => {
-    const checkInBtn = document.getElementById('checkInBtn');
-    const checkInMessage = document.getElementById('checkInMessage');
+    let summary = {{ summary|tojson }};
+    let currentSession = summary.current_session || null;
+    let selectedDuration = 25;
+    let selectedTimerMode = 'countdown';
+    let selectedGoalType = 'normal';
+    let ticker = null;
+    let autoCompleting = false;
 
-    checkInBtn?.addEventListener('click', async () => {
-        try {
-            const response = await fetch('/api/gamification/checkin', { method: 'POST' });
-            const data = await response.json();
-            checkInMessage.textContent = data.message || data.error || '打卡完成';
-        } catch (error) {
-            checkInMessage.textContent = `打卡失败：${error.message}`;
+    const $ = (selector) => document.querySelector(selector);
+    const stateEl = $('#focusState');
+    const metaEl = $('#focusMeta');
+    const timeEl = $('#focusTime');
+    const focusGoalTag = $('#focusGoalTag');
+    const focusTimerTag = $('#focusTimerTag');
+    const startBtn = $('#superStart');
+    const completeBtn = $('#superComplete');
+    const interruptBtn = $('#superInterrupt');
+    const planEl = $('#superPlan');
+    const courseEl = $('#superCourse');
+    const taskEl = $('#superTask');
+    const goalFields = $('#superGoalFields');
+    const goalBadge = $('#superGoalBadge');
+    const goalHelper = $('#goalHelper');
+    const targetHoursEl = $('#superTargetHours');
+    const deadlineEl = $('#superDeadline');
+    const goalProgress = $('#goalProgress');
+    const planInsight = $('#planInsight');
+
+    const emitPomodoroUpdate = () => {
+        window.dispatchEvent(new CustomEvent('pomodoro-session-updated'));
+    };
+
+    const describeGoalType = (goalType) => {
+        if (goalType === 'deadline') return '定目标';
+        if (goalType === 'habit') return '养习惯';
+        return '普通番茄钟';
+    };
+
+    const describeTimerMode = (timerMode) => {
+        if (timerMode === 'countup') return '正计时';
+        if (timerMode === 'none') return '不计时';
+        return '倒计时';
+    };
+
+    const describeStatus = (status) => {
+        if (status === 'completed') return '已完成';
+        if (status === 'interrupted') return '已中断';
+        if (status === 'working') return '进行中';
+        if (status === 'break') return '休息中';
+        return status || '';
+    };
+
+    const parseDate = (value) => {
+        if (!value) return null;
+        const parsed = new Date(String(value).replace(' ', 'T'));
+        return Number.isNaN(parsed.getTime()) ? null : parsed;
+    };
+
+    const formatSeconds = (seconds) => {
+        const safe = Math.max(0, seconds);
+        return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`;
+    };
+
+    const formatDateText = (value) => {
+        if (!value) return '未设置';
+        const parsed = parseDate(value);
+        if (!parsed) return String(value);
+        return parsed.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' });
+    };
+
+    const syncButtons = (selector, attr, value) => {
+        document.querySelectorAll(selector).forEach((button) => {
+            const active = button.dataset[attr] === String(value);
+            button.classList.toggle('active', active);
+            button.classList.toggle('btn-outline-secondary', !active);
+        });
+    };
+
+    const getSelectedPlan = () => {
+        const option = planEl.selectedOptions[0];
+        if (!option || !option.value) return null;
+        return {
+            id: Number(option.value),
+            title: option.textContent.trim(),
+            courseId: option.dataset.courseId || '',
+            courseTitle: option.dataset.courseTitle || '',
+            targetHours: Number(option.dataset.targetHours || 0),
+            completedHours: Number(option.dataset.completedHours || 0),
+            remainingHours: Number(option.dataset.remainingHours || 0),
+            endDate: option.dataset.endDate || ''
+        };
+    };
+
+    const getSelectedCourse = () => {
+        const option = courseEl.selectedOptions[0];
+        if (!option || !option.value) return null;
+        return {
+            id: Number(option.value),
+            title: option.textContent.trim(),
+            platform: option.dataset.platform || '',
+            progressPercent: Number(option.dataset.progressPercent || 0)
+        };
+    };
+
+    const renderGoal = () => {
+        const labels = { normal: '普通', deadline: '定目标', habit: '养习惯' };
+        const targetHours = Number(targetHoursEl.value || currentSession?.goal_target_hours || 0);
+        const trackedMinutes = selectedGoalType === 'habit'
+            ? Number(summary.today_minutes || 0)
+            : Number(summary.pomodoro_stats?.total_focus_time || 0);
+        const targetMinutes = targetHours > 0 ? targetHours * 60 : 0;
+        const percent = targetMinutes > 0 ? Math.min(100, Math.round(trackedMinutes / targetMinutes * 100)) : 0;
+
+        goalBadge.textContent = labels[selectedGoalType] || '普通';
+        goalFields.hidden = selectedGoalType === 'normal';
+        deadlineEl.style.display = selectedGoalType === 'deadline' ? '' : 'none';
+        goalProgress.style.width = `${percent}%`;
+        focusGoalTag.textContent = describeGoalType(selectedGoalType);
+
+        if (selectedGoalType === 'habit') {
+            goalHelper.textContent = targetMinutes
+                ? `今日已完成 ${(Number(summary.today_minutes || 0) / 60).toFixed(1)} 小时，正朝 ${targetHours} 小时习惯目标推进。`
+                : '适合给每天设一个稳定的学习投入目标。';
+            return;
         }
+
+        if (selectedGoalType === 'deadline') {
+            const deadlineText = deadlineEl.value ? formatDateText(deadlineEl.value) : '未设置截止';
+            goalHelper.textContent = targetMinutes
+                ? `近 7 天已累计 ${(Number(summary.pomodoro_stats?.total_focus_time || 0) / 60).toFixed(1)} 小时，截止 ${deadlineText}。`
+                : '适合临近考试、项目冲刺或阶段任务。';
+            return;
+        }
+
+        goalHelper.textContent = '普通番茄钟会直接累计到今日和本周学习时长。';
+    };
+
+    const renderPlanInsight = () => {
+        const plan = getSelectedPlan();
+        const course = getSelectedCourse();
+
+        if (plan) {
+            if (plan.courseId) {
+                courseEl.value = plan.courseId;
+            }
+            planInsight.innerHTML = `
+                <strong>${escapeHtml(plan.title)}</strong>
+                <span class="text-muted small">课程：${escapeHtml(plan.courseTitle || '未关联课程')}</span>
+                <span class="text-muted small">剩余 ${plan.remainingHours.toFixed(1)}h / 目标 ${plan.targetHours.toFixed(1)}h</span>
+                <span class="text-muted small">截止：${escapeHtml(formatDateText(plan.endDate))}</span>
+            `;
+            return;
+        }
+
+        if (course) {
+            planInsight.innerHTML = `
+                <strong>${escapeHtml(course.title)}</strong>
+                <span class="text-muted small">${escapeHtml(course.platform || '课程资源')}</span>
+                <span class="text-muted small">当前课程进度 ${course.progressPercent.toFixed(1)}%</span>
+                <span class="text-muted small">完成后会写入该课程的学习记录。</span>
+            `;
+            return;
+        }
+
+        planInsight.innerHTML = `
+            <strong>自由专注</strong>
+            <span class="text-muted small">未绑定课程或计划时，会自动归入系统课程“自由专注”。</span>
+        `;
+    };
+
+    const renderIdle = (message = '未开始') => {
+        currentSession = null;
+        autoCompleting = false;
+        window.clearInterval(ticker);
+        ticker = null;
+        stateEl.textContent = message;
+        metaEl.textContent = '选择课程、计划或自由任务后开始专注。';
+        startBtn.disabled = false;
+        completeBtn.disabled = true;
+        interruptBtn.disabled = true;
+        timeEl.textContent = formatSeconds(selectedDuration * 60);
+        focusTimerTag.textContent = describeTimerMode(selectedTimerMode);
+        renderGoal();
+        renderPlanInsight();
+    };
+
+    const updateClock = () => {
+        if (!currentSession) {
+            renderIdle();
+            return;
+        }
+
+        const startedAt = parseDate(currentSession.started_at);
+        if (!startedAt) {
+            renderIdle('状态异常');
+            return;
+        }
+
+        const duration = Number(currentSession.duration || selectedDuration) * 60;
+        const elapsed = Math.max(0, Math.floor((Date.now() - startedAt.getTime()) / 1000));
+        const left = Math.max(0, duration - elapsed);
+        currentSession.elapsed_minutes = Math.floor(elapsed / 60);
+        currentSession.remaining_minutes = Math.floor(left / 60);
+
+        timeEl.textContent = selectedTimerMode === 'countdown' ? formatSeconds(left) : formatSeconds(elapsed);
+        stateEl.textContent = currentSession.task_name || '专注中';
+        focusTimerTag.textContent = describeTimerMode(selectedTimerMode);
+
+        const parts = [];
+        if (currentSession.plan_title) parts.push(`计划：${currentSession.plan_title}`);
+        if (currentSession.course_title) parts.push(`课程：${currentSession.course_title}`);
+        if (currentSession.task_type === 'custom' && !currentSession.course_title) parts.push('自由专注');
+        if (selectedTimerMode === 'countdown') {
+            parts.push(`剩余 ${currentSession.remaining_minutes} 分钟`);
+        } else {
+            parts.push(`已用 ${currentSession.elapsed_minutes} 分钟`);
+        }
+        metaEl.textContent = parts.join(' · ') || '专注中';
+
+        startBtn.disabled = true;
+        completeBtn.disabled = false;
+        interruptBtn.disabled = false;
+
+        if (selectedTimerMode === 'countdown' && left <= 0 && !autoCompleting) {
+            autoCompleting = true;
+            completeSession();
+        }
+    };
+
+    const startTicker = () => {
+        window.clearInterval(ticker);
+        updateClock();
+        ticker = window.setInterval(updateClock, 1000);
+    };
+
+    const applySession = (session) => {
+        currentSession = session || null;
+        if (!currentSession) {
+            renderIdle();
+            return;
+        }
+
+        currentSession.session_id = currentSession.session_id || currentSession.id;
+        selectedDuration = Number(currentSession.duration || 25);
+        selectedTimerMode = currentSession.timer_mode || 'countdown';
+        selectedGoalType = currentSession.goal_type || 'normal';
+        taskEl.value = currentSession.task_name || '';
+        planEl.value = currentSession.task_type === 'study_plan' ? (currentSession.task_id || '') : '';
+        courseEl.value = currentSession.task_type === 'course'
+            ? (currentSession.task_id || '')
+            : (currentSession.course_id || courseEl.value || '');
+        targetHoursEl.value = currentSession.goal_target_hours || '';
+        deadlineEl.value = currentSession.goal_deadline ? String(currentSession.goal_deadline).slice(0, 10) : '';
+        syncButtons('[data-super-duration]', 'superDuration', selectedDuration);
+        syncButtons('[data-super-timer]', 'superTimer', selectedTimerMode);
+        syncButtons('[data-super-goal]', 'superGoal', selectedGoalType);
+        renderGoal();
+        renderPlanInsight();
+        startTicker();
+    };
+
+    const renderHeat = (items) => {
+        $('#heatGrid').innerHTML = items.map((item) => `
+            <div class="heat-cell">
+                <div class="d-flex justify-content-between gap-2">
+                    <strong>${escapeHtml(item.label)}</strong>
+                    <span class="small text-muted">${Number(item.minutes || 0)}</span>
+                </div>
+                <div class="bar"><span style="width:${Number(item.intensity || 0)}%;"></span></div>
+            </div>
+        `).join('');
+    };
+
+    const renderPlans = (plans) => {
+        $('#planList').innerHTML = plans.length ? plans.slice(0, 4).map((plan) => `
+            <div class="plan-focus-row">
+                <div class="d-flex justify-content-between gap-2">
+                    <strong>${escapeHtml(plan.title)}</strong>
+                    <span class="small text-muted">${Number(plan.progress || 0)}%</span>
+                </div>
+                <div class="progress mt-2" style="height:8px;">
+                    <div class="progress-bar" style="width:${Number(plan.progress || 0)}%;"></div>
+                </div>
+                <div class="small text-muted mt-2">${Number(plan.completed_hours || 0)}h / ${Number(plan.target_hours || 0)}h</div>
+            </div>
+        `).join('') : '<div class="empty-soft">暂无进行中的学习计划。</div>';
+    };
+
+    const renderRecent = (items) => {
+        $('#recentSessions').innerHTML = items.length ? items.map((item) => `
+            <div class="record-row">
+                <div>
+                    <strong>${escapeHtml(item.task_name || '专注学习')}</strong>
+                    <span class="small text-muted">${escapeHtml(item.plan_title || item.course_title || item.task_type || '自由专注')} · ${escapeHtml(describeStatus(item.status))}</span>
+                </div>
+                <span class="badge text-bg-light">${Number(item.duration || 0)}m</span>
+            </div>
+        `).join('') : '<div class="empty-soft">还没有专注记录。</div>';
+    };
+
+    const loadSummary = async () => {
+        const response = await fetch('/api/pomodoro/summary');
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.message || '加载失败');
+        summary = data.data;
+        $('#todayHours').textContent = `${(Number(summary.today_minutes || 0) / 60).toFixed(1)}h`;
+        $('#weekHours').textContent = `${(Number(summary.week_minutes || 0) / 60).toFixed(1)}h`;
+        $('#streakDays').textContent = `${summary.streak_days || 0}天`;
+        renderHeat(summary.habit_grid || []);
+        renderPlans(summary.active_plans || []);
+        renderRecent(summary.recent_sessions || []);
+        applySession(summary.current_session);
+    };
+
+    const startSession = async () => {
+        const planId = planEl.value;
+        const courseId = courseEl.value;
+        const payload = {
+            task_name: taskEl.value.trim() || '专注学习',
+            task_type: planId ? 'study_plan' : (courseId ? 'course' : 'custom'),
+            task_id: planId || courseId || null,
+            duration: selectedDuration,
+            timer_mode: selectedTimerMode,
+            goal_type: selectedGoalType,
+            goal_target_hours: targetHoursEl.value || null,
+            goal_deadline: selectedGoalType === 'deadline' ? (deadlineEl.value || null) : null
+        };
+
+        try {
+            const response = await fetch('/api/pomodoro/start', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await response.json();
+            if (!response.ok || !data.success) throw new Error(data.message || '启动失败');
+            applySession(data);
+            emitPomodoroUpdate();
+            showNotification('success', '已开始专注');
+        } catch (error) {
+            if (String(error.message || '').includes('进行中的专注')) {
+                await loadSummary();
+                emitPomodoroUpdate();
+            }
+            showNotification('danger', error.message || '启动失败');
+        }
+    };
+
+    const completeSession = async () => {
+        if (!currentSession?.session_id) return;
+        try {
+            const response = await fetch(`/api/pomodoro/complete/${currentSession.session_id}`, { method: 'POST' });
+            const data = await response.json();
+            if (!response.ok || !data.success) throw new Error(data.message || '完成失败');
+            await loadSummary();
+            emitPomodoroUpdate();
+            showNotification('success', data.message || '已完成');
+        } catch (error) {
+            autoCompleting = false;
+            showNotification('danger', error.message || '完成失败');
+        }
+    };
+
+    const interruptSession = async () => {
+        if (!currentSession?.session_id) return;
+        try {
+            const response = await fetch(`/api/pomodoro/interrupt/${currentSession.session_id}`, { method: 'POST' });
+            const data = await response.json();
+            if (!response.ok || !data.success) throw new Error(data.message || '中断失败');
+            await loadSummary();
+            emitPomodoroUpdate();
+            showNotification('warning', data.message || '已中断');
+        } catch (error) {
+            showNotification('danger', error.message || '中断失败');
+        }
+    };
+
+    planEl.addEventListener('change', () => {
+        const plan = getSelectedPlan();
+        if (plan && !taskEl.value.trim()) {
+            taskEl.value = plan.title;
+        }
+        renderPlanInsight();
     });
 
-    document.getElementById('openPomodoroFromPage')?.addEventListener('click', () => {
-        document.getElementById('globalPomodoroPanel')?.classList.add('is-open');
-        document.getElementById('globalPomodoroFab')?.classList.add('is-open');
+    courseEl.addEventListener('change', () => {
+        const course = getSelectedCourse();
+        if (!planEl.value && course && !taskEl.value.trim()) {
+            taskEl.value = course.title;
+        }
+        renderPlanInsight();
     });
+
+    startBtn.addEventListener('click', startSession);
+    completeBtn.addEventListener('click', completeSession);
+    interruptBtn.addEventListener('click', interruptSession);
+    targetHoursEl.addEventListener('input', renderGoal);
+    deadlineEl.addEventListener('change', renderGoal);
+
+    document.querySelectorAll('[data-super-duration]').forEach((button) => {
+        button.addEventListener('click', () => {
+            selectedDuration = Number(button.dataset.superDuration || 25);
+            syncButtons('[data-super-duration]', 'superDuration', selectedDuration);
+            if (!currentSession) renderIdle();
+        });
+    });
+
+    document.querySelectorAll('[data-super-timer]').forEach((button) => {
+        button.addEventListener('click', () => {
+            selectedTimerMode = button.dataset.superTimer || 'countdown';
+            syncButtons('[data-super-timer]', 'superTimer', selectedTimerMode);
+            focusTimerTag.textContent = describeTimerMode(selectedTimerMode);
+            if (!currentSession) renderIdle();
+        });
+    });
+
+    document.querySelectorAll('[data-super-goal]').forEach((button) => {
+        button.addEventListener('click', () => {
+            selectedGoalType = button.dataset.superGoal || 'normal';
+            syncButtons('[data-super-goal]', 'superGoal', selectedGoalType);
+            renderGoal();
+        });
+    });
+
+    window.addEventListener('pomodoro-session-updated', () => {
+        loadSummary().catch(() => {});
+    });
+
+    syncButtons('[data-super-duration]', 'superDuration', selectedDuration);
+    syncButtons('[data-super-timer]', 'superTimer', selectedTimerMode);
+    syncButtons('[data-super-goal]', 'superGoal', selectedGoalType);
+    applySession(currentSession);
 })();
 </script>
 {% endblock %}

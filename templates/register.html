@@ -4,40 +4,16 @@
 {% block body_class %}auth-page{% endblock %}
 
 {% block content %}
-<section class="auth-shell">
-    <div class="auth-panel">
-        <span class="eyebrow bg-white text-dark"><i class="bi bi-person-plus"></i>创建学习账号</span>
-        <h1 class="display-font mt-3">建立账号后即可体验完整学习闭环</h1>
-        <p class="mt-3">
-            作品面向自主学习和课程管理场景，注册后可以添加课程、制定计划、
-            记录错题和查看数据看板，适合直接录制作品运行演示视频。
-        </p>
-
-        <div class="auth-meta-list mt-4">
-            <div class="auth-meta-item">
-                <strong>资源统一沉淀</strong>
-                <div class="small mt-2">视频课程、手动课程和笔记都归入同一套资源库。</div>
-            </div>
-            <div class="auth-meta-item">
-                <strong>辅助整理材料</strong>
-                <div class="small mt-2">支持问答、总结、关键词提取和计划草稿，核心仍是学习过程管理。</div>
-            </div>
-            <div class="auth-meta-item">
-                <strong>便于答辩展示</strong>
-                <div class="small mt-2">工作台提供提交清单和演示路线，避免现场跳转混乱。</div>
-            </div>
-        </div>
-    </div>
-
+<section class="auth-shell compact">
     <div class="auth-card">
-        <span class="section-chip"><i class="bi bi-shield-check"></i>新账号注册</span>
-        <h2 class="mt-3 mb-2">开始使用</h2>
-        <p class="text-muted mb-4">创建一个账号，用统一界面管理你的学习流程。</p>
+        <span class="section-chip"><i class="bi bi-shield-check"></i>注册账号</span>
+        <h1 class="mt-3 mb-2">注册</h1>
+        <p class="text-muted mb-4">创建账号后即可进入系统。</p>
 
         <form method="POST" action="{{ url_for('auth.register') }}">
             <div class="mb-3">
                 <label for="username" class="form-label">用户名</label>
-                <input type="text" class="form-control" id="username" name="username" required minlength="3" maxlength="20" pattern="[a-zA-Z0-9_]+" placeholder="3-20 个字符，仅允许字母、数字和下划线">
+                <input type="text" class="form-control" id="username" name="username" required minlength="3" maxlength="20" pattern="[a-zA-Z0-9_]+" placeholder="3-20 个字符，仅限字母、数字和下划线">
                 <div class="form-text">用户名将作为后续登录标识。</div>
             </div>
 

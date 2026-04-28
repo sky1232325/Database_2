@@ -16,7 +16,10 @@ def start_pomodoro():
     task_name = (data.get('task_name') or '专注学习').strip()
     task_type = data.get('task_type', 'custom')
     task_id = data.get('task_id')
-    duration = int(data.get('duration', 25))
+    try:
+        duration = int(data.get('duration', 25))
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'message': '时长格式不正确'}), 400
     white_noise = data.get('white_noise', 'none')
     timer_mode = data.get('timer_mode', 'countdown')
     goal_type = data.get('goal_type', 'normal')
@@ -70,6 +73,13 @@ def get_current_session():
         'session': current_session,
         'message': 'ok' if current_session else '当前没有进行中的番茄钟'
     })
+
+
+@pomodoro_bp.route('/summary', methods=['GET'])
+@login_required
+def get_summary():
+    summary = PomodoroService.get_summary(get_db(), current_user.id)
+    return jsonify({'success': True, 'data': summary})
 
 
 @pomodoro_bp.route('/statistics', methods=['GET'])

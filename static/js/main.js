@@ -559,6 +559,7 @@ function initGlobalPomodoroWidget() {
     const fab = document.getElementById('globalPomodoroFab');
     const closeButton = document.querySelector('[data-close-widget="pomodoro"]');
     const stateEl = document.getElementById('globalPomodoroState');
+    const metaEl = document.getElementById('globalPomodoroMeta');
     const timeEl = document.getElementById('globalPomodoroTime');
     const taskEl = document.getElementById('globalPomodoroTask');
     const startBtn = document.getElementById('globalPomodoroStart');
@@ -581,6 +582,10 @@ function initGlobalPomodoroWidget() {
     let timer = null;
     let autoCompleting = false;
 
+    const emitSessionUpdate = () => {
+        window.dispatchEvent(new CustomEvent('pomodoro-session-updated'));
+    };
+
     const togglePanel = (forceOpen) => {
         const open = typeof forceOpen === 'boolean' ? forceOpen : !panel.classList.contains('is-open');
         panel.classList.toggle('is-open', open);
@@ -592,10 +597,6 @@ function initGlobalPomodoroWidget() {
     };
 
     const renderTime = (totalSeconds) => {
-        if (selectedTimerMode === 'none' && currentSession) {
-            timeEl.textContent = '--:--';
-            return;
-        }
         const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, '0');
         const seconds = String(totalSeconds % 60).padStart(2, '0');
         timeEl.textContent = `${minutes}:${seconds}`;
@@ -628,12 +629,50 @@ function initGlobalPomodoroWidget() {
         }
     };
 
+    const describeTimerMode = (timerMode) => {
+        if (timerMode === 'countup') return '正计时';
+        if (timerMode === 'none') return '不计时';
+        return '倒计时';
+    };
+
+    const describeGoalType = (goalType) => {
+        if (goalType === 'deadline') return '定目标';
+        if (goalType === 'habit') return '养习惯';
+        return '普通番茄钟';
+    };
+
+    const renderMeta = (session) => {
+        if (!metaEl) return;
+        if (!session) {
+            metaEl.textContent = '快捷开始一场新的专注。';
+            return;
+        }
+
+        const parts = [describeGoalType(session.goal_type), describeTimerMode(session.timer_mode)];
+        if (session.plan_title) {
+            parts.push(`计划：${session.plan_title}`);
+        }
+        if (session.course_title) {
+            parts.push(`课程：${session.course_title}`);
+        }
+        if (session.task_type === 'custom' && !session.course_title) {
+            parts.push('自由专注');
+        }
+        if (session.timer_mode === 'countdown') {
+            parts.push(`剩余 ${Number(session.remaining_minutes || 0)} 分钟`);
+        } else {
+            parts.push(`已用 ${Number(session.elapsed_minutes || 0)} 分钟`);
+        }
+        metaEl.textContent = parts.join(' · ');
+    };
+
     const renderIdle = (message = '未开始') => {
         currentSession = null;
         autoCompleting = false;
         window.clearInterval(timer);
         timer = null;
         stateEl.textContent = message;
+        renderMeta(null);
         startBtn.disabled = false;
         completeBtn.disabled = true;
         interruptBtn.disabled = true;
@@ -661,12 +700,15 @@ function initGlobalPomodoroWidget() {
         const endTime = startedAt.getTime() + Number(currentSession.duration || selectedDuration) * 60 * 1000;
         const elapsedSeconds = Math.max(0, Math.floor((Date.now() - startedAt.getTime()) / 1000));
         const secondsLeft = Math.max(0, Math.floor((endTime - Date.now()) / 1000));
-        if (selectedTimerMode === 'countup') {
-            renderTime(elapsedSeconds);
-        } else {
+        if (selectedTimerMode === 'countdown') {
             renderTime(secondsLeft);
+        } else {
+            renderTime(elapsedSeconds);
         }
+        currentSession.elapsed_minutes = Math.floor(elapsedSeconds / 60);
+        currentSession.remaining_minutes = Math.floor(secondsLeft / 60);
         stateEl.textContent = currentSession.task_name || '专注中';
+        renderMeta(currentSession);
         startBtn.disabled = true;
         completeBtn.disabled = false;
         interruptBtn.disabled = false;
@@ -683,21 +725,30 @@ function initGlobalPomodoroWidget() {
         timer = window.setInterval(updateClock, 1000);
     };
 
+    const applySession = (session) => {
+        currentSession = session || null;
+        if (!currentSession) {
+            renderIdle();
+            return;
+        }
+
+        currentSession.session_id = currentSession.session_id || currentSession.id;
+        selectedDuration = Number(currentSession.duration || 25);
+        selectedGoalType = currentSession.goal_type || 'normal';
+        selectedTimerMode = currentSession.timer_mode || 'countdown';
+        taskEl.value = currentSession.task_name || taskEl.value;
+        if (targetHoursEl) targetHoursEl.value = currentSession.goal_target_hours || '';
+        if (deadlineEl) deadlineEl.value = currentSession.goal_deadline ? String(currentSession.goal_deadline).slice(0, 10) : '';
+        syncPresetButtons();
+        startTicker();
+    };
+
     const loadCurrentSession = async () => {
         try {
             const response = await fetch('/api/pomodoro/current');
             const data = await response.json();
             if (data.success && data.session) {
-                currentSession = data.session;
-                currentSession.session_id = currentSession.session_id || currentSession.id;
-                selectedDuration = Number(currentSession.duration || 25);
-                selectedGoalType = currentSession.goal_type || 'normal';
-                selectedTimerMode = currentSession.timer_mode || 'countdown';
-                taskEl.value = currentSession.task_name || taskEl.value;
-                if (targetHoursEl) targetHoursEl.value = currentSession.goal_target_hours || '';
-                if (deadlineEl && currentSession.goal_deadline) deadlineEl.value = String(currentSession.goal_deadline).slice(0, 10);
-                syncPresetButtons();
-                startTicker();
+                applySession(data.session);
                 return;
             }
         } catch (error) {
@@ -725,10 +776,9 @@ function initGlobalPomodoroWidget() {
             });
             const data = await response.json();
             if (!response.ok || !data.success) throw new Error(data.message || '启动失败');
-            currentSession = data;
-            currentSession.session_id = currentSession.session_id || currentSession.id;
             autoCompleting = false;
-            startTicker();
+            applySession(data);
+            emitSessionUpdate();
             showNotification('success', '番茄钟已启动');
         } catch (error) {
             if (String(error.message || '').includes('进行中')) {
@@ -746,6 +796,7 @@ function initGlobalPomodoroWidget() {
             const data = await response.json();
             if (!response.ok || !data.success) throw new Error(data.message || '完成失败');
             renderIdle('已完成');
+            emitSessionUpdate();
             showNotification('success', data.message || '本轮专注已完成');
         } catch (error) {
             autoCompleting = false;
@@ -760,6 +811,7 @@ function initGlobalPomodoroWidget() {
             const data = await response.json();
             if (!response.ok || !data.success) throw new Error(data.message || '中断失败');
             renderIdle('已中断');
+            emitSessionUpdate();
             showNotification('warning', data.message || '本轮专注已中断');
         } catch (error) {
             showNotification('danger', error.message || '中断失败');
@@ -793,6 +845,15 @@ function initGlobalPomodoroWidget() {
             syncPresetButtons();
             if (!currentSession) renderTime(selectedDuration * 60);
         });
+    });
+
+    window.GlobalPomodoro = {
+        reload: loadCurrentSession,
+        open: () => togglePanel(true),
+        close: () => togglePanel(false)
+    };
+    window.addEventListener('pomodoro-session-updated', () => {
+        loadCurrentSession().catch(() => {});
     });
 
     loadCurrentSession();

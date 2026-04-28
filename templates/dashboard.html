@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}工作台 - {{ app_name }}{% endblock %}
+{% block title %}首页 - {{ app_name }}{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -14,11 +14,7 @@
         grid-template-columns: minmax(0, 1fr) auto;
         gap: 1rem;
         align-items: center;
-        padding: 1.1rem 1.2rem;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        background: rgba(255, 255, 255, 0.86);
-        box-shadow: var(--shadow-soft);
+        padding: 1rem;
     }
 
     .workspace-title {
@@ -31,9 +27,8 @@
     .workspace-avatar {
         width: 52px;
         height: 52px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
+        display: grid;
+        place-items: center;
         flex: 0 0 auto;
         border-radius: 8px;
         color: #fff;
@@ -52,20 +47,21 @@
         color: var(--muted);
     }
 
-    .workspace-actions {
+    .workspace-actions,
+    .quick-actions {
         display: flex;
         flex-wrap: wrap;
-        justify-content: flex-end;
         gap: 0.55rem;
+        justify-content: flex-end;
     }
 
-    .stat-strip {
+    .metric-grid {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 0.8rem;
     }
 
-    .stat-tile {
+    .metric-card {
         display: grid;
         grid-template-columns: auto minmax(0, 1fr);
         gap: 0.8rem;
@@ -74,21 +70,16 @@
         padding: 1rem;
     }
 
-    .stat-tile .metric-icon {
-        margin: 0;
-    }
-
-    .stat-tile strong {
+    .metric-card strong {
         display: block;
-        font-size: 1.75rem;
+        font-size: 1.8rem;
         line-height: 1;
     }
 
-    .stat-tile span {
+    .metric-card span {
         display: block;
         margin-top: 0.35rem;
         color: var(--muted);
-        font-size: 0.92rem;
     }
 
     .workspace-grid {
@@ -100,54 +91,31 @@
 
     .main-stack,
     .side-stack,
-    .card-stack {
+    .course-grid,
+    .note-list,
+    .plan-list,
+    .recommend-list {
         display: grid;
         gap: 1rem;
     }
 
-    .panel-title {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 1rem;
-        margin-bottom: 1rem;
-    }
-
-    .panel-title h2,
-    .panel-title h3 {
-        margin: 0;
-        font-size: 1.08rem;
-        font-weight: 850;
-    }
-
-    .today-panel {
+    .today-grid {
         display: grid;
-        grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+        grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr);
         gap: 1rem;
     }
 
     .focus-card {
         padding: 1rem;
         color: #fff;
-        background:
-            linear-gradient(135deg, rgba(29, 49, 82, 0.96), rgba(15, 139, 141, 0.88)),
-            var(--navy);
+        background: linear-gradient(135deg, #183153, #0f8b8d);
     }
 
     .focus-card .time {
-        margin: 0.8rem 0 0.2rem;
-        font-size: clamp(2.4rem, 6vw, 4.6rem);
+        margin: 0.6rem 0 0.2rem;
+        font-size: clamp(2.6rem, 6vw, 4.7rem);
         font-weight: 900;
         line-height: 1;
-    }
-
-    .focus-card small,
-    .focus-card p {
-        color: rgba(255, 255, 255, 0.76);
-    }
-
-    .trend-card {
-        padding: 1rem;
     }
 
     .trend-bars {
@@ -164,7 +132,6 @@
         min-width: 8px;
         border-radius: 8px 8px 0 0;
         background: linear-gradient(180deg, var(--blue), var(--teal));
-        opacity: 0.84;
     }
 
     .trend-labels {
@@ -175,38 +142,54 @@
         font-size: 0.8rem;
     }
 
-    .course-list {
-        display: grid;
+    .section-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+        margin-bottom: 1rem;
+    }
+
+    .section-head h2,
+    .section-head h3 {
+        margin: 0;
+        font-size: 1.08rem;
+        font-weight: 850;
+    }
+
+    .course-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 0.85rem;
     }
 
-    .course-card {
-        display: grid;
-        gap: 0.75rem;
+    .course-card,
+    .note-row,
+    .plan-item,
+    .recommend-item,
+    .quick-link {
         padding: 0.85rem;
         border: 1px solid var(--line);
         border-radius: 8px;
         color: var(--ink);
-        background: rgba(255, 255, 255, 0.78);
+        background: rgba(255, 255, 255, 0.74);
     }
 
     .course-card:hover,
     .note-row:hover,
-    .quick-action:hover {
+    .recommend-item:hover,
+    .quick-link:hover {
         color: var(--ink);
-        border-color: rgba(45, 114, 217, 0.26);
+        border-color: rgba(45, 114, 217, 0.28);
         box-shadow: var(--shadow-soft);
     }
 
     .course-thumb {
         aspect-ratio: 16 / 9;
-        display: flex;
-        align-items: center;
-        justify-content: center;
+        display: grid;
+        place-items: center;
         overflow: hidden;
         border-radius: 8px;
-        background: linear-gradient(135deg, rgba(45, 114, 217, 0.14), rgba(15, 139, 141, 0.12));
+        background: rgba(45, 114, 217, 0.12);
     }
 
     .course-thumb img {
@@ -215,26 +198,14 @@
         object-fit: cover;
     }
 
-    .course-card h3 {
-        margin: 0;
+    .course-card h3,
+    .note-row strong,
+    .plan-item strong,
+    .recommend-item strong {
+        display: block;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        font-size: 1rem;
-        font-weight: 850;
-    }
-
-    .course-meta {
-        display: flex;
-        justify-content: space-between;
-        gap: 0.8rem;
-        color: var(--muted);
-        font-size: 0.84rem;
-    }
-
-    .note-list {
-        display: grid;
-        gap: 0.65rem;
     }
 
     .note-row {
@@ -242,74 +213,22 @@
         grid-template-columns: minmax(0, 1fr) auto;
         gap: 0.8rem;
         align-items: center;
-        padding: 0.82rem 0.9rem;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        color: var(--ink);
-        background: rgba(255, 255, 255, 0.74);
     }
 
-    .note-row strong {
-        display: block;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .recommend-list,
-    .plan-list,
-    .quick-list,
-    .submit-compact {
+    .quick-actions {
         display: grid;
-        gap: 0.7rem;
-    }
-
-    .recommend-item,
-    .plan-item,
-    .quick-action,
-    .submit-item {
-        padding: 0.85rem;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        background: rgba(255, 255, 255, 0.74);
-    }
-
-    .recommend-item {
-        display: grid;
-        gap: 0.35rem;
-        color: var(--ink);
-    }
-
-    .plan-item .progress {
-        margin-top: 0.75rem;
-    }
-
-    .quick-list {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .quick-action {
-        display: grid;
-        gap: 0.35rem;
-        color: var(--ink);
-    }
-
-    .quick-action i {
+    .quick-link i {
+        display: block;
+        margin-bottom: 0.35rem;
         color: var(--blue);
         font-size: 1.25rem;
     }
 
-    .submit-compact {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .submit-item {
-        color: var(--muted);
-        font-size: 0.86rem;
-    }
-
     .empty-soft {
-        min-height: 170px;
+        min-height: 150px;
         display: grid;
         place-items: center;
         padding: 1rem;
@@ -322,31 +241,25 @@
 
     @media (max-width: 1280px) {
         .workspace-grid,
-        .today-panel {
+        .today-grid {
             grid-template-columns: 1fr;
         }
 
-        .course-list {
+        .course-grid {
             grid-template-columns: repeat(2, minmax(0, 1fr));
         }
     }
 
     @media (max-width: 900px) {
         .workspace-top,
-        .stat-strip {
+        .metric-grid,
+        .course-grid,
+        .quick-actions {
             grid-template-columns: 1fr;
         }
 
         .workspace-actions {
             justify-content: flex-start;
-        }
-    }
-
-    @media (max-width: 640px) {
-        .course-list,
-        .quick-list,
-        .submit-compact {
-            grid-template-columns: 1fr;
         }
     }
 </style>
@@ -355,117 +268,96 @@
 {% block content %}
 {% set max_growth = growth_data|max if growth_data else 0 %}
 <div class="workspace">
-    <section class="workspace-top">
+    <section class="card workspace-top">
         <div class="workspace-title">
             <span class="workspace-avatar">{{ (current_user.nickname or current_user.username or '学')[:1] }}</span>
             <div>
-                <h1>今天继续推进</h1>
+                <h1>学习工作台</h1>
                 <p>{{ current_user.nickname or current_user.username }} · 连续学习 {{ streak_days or 0 }} 天</p>
             </div>
         </div>
         <div class="workspace-actions">
             <a href="{{ url_for('video.add') }}" class="btn btn-primary"><i class="bi bi-plus-circle"></i>添加资源</a>
-            <a href="{{ url_for('video.manual_course') }}" class="btn btn-outline-primary"><i class="bi bi-journal-plus"></i>手动课程</a>
-            <a href="{{ url_for('stats.planner_showcase') }}" class="btn btn-outline-secondary"><i class="bi bi-diagram-3"></i>学习规划</a>
+            <a href="{{ url_for('stats.planner_showcase') }}" class="btn btn-outline-primary"><i class="bi bi-diagram-3"></i>学习规划</a>
+            <a href="{{ url_for('stats.supervision') }}" class="btn btn-outline-secondary"><i class="bi bi-stopwatch"></i>专注监督</a>
         </div>
     </section>
 
-    <section class="stat-strip">
-        <div class="card stat-tile">
-            <span class="metric-icon"><i class="bi bi-clock-history"></i></span>
-            <div><strong>{{ (today_study_minutes / 60)|round(1) }}h</strong><span>今日学习</span></div>
-        </div>
-        <div class="card stat-tile">
-            <span class="metric-icon"><i class="bi bi-collection-play"></i></span>
-            <div><strong>{{ video_count }}</strong><span>课程资源</span></div>
-        </div>
-        <div class="card stat-tile">
-            <span class="metric-icon"><i class="bi bi-journal-text"></i></span>
-            <div><strong>{{ note_count }}</strong><span>学习笔记</span></div>
-        </div>
-        <div class="card stat-tile">
-            <span class="metric-icon"><i class="bi bi-journal-x"></i></span>
-            <div><strong>{{ wrong_book_due_count or 0 }}</strong><span>待复盘错题</span></div>
-        </div>
+    <section class="metric-grid">
+        <div class="card metric-card"><span class="metric-icon"><i class="bi bi-clock-history"></i></span><div><strong>{{ (today_study_minutes / 60)|round(1) }}h</strong><span>今日学习</span></div></div>
+        <div class="card metric-card"><span class="metric-icon"><i class="bi bi-collection-play"></i></span><div><strong>{{ video_count }}</strong><span>课程资源</span></div></div>
+        <div class="card metric-card"><span class="metric-icon"><i class="bi bi-journal-text"></i></span><div><strong>{{ note_count }}</strong><span>学习笔记</span></div></div>
+        <div class="card metric-card"><span class="metric-icon"><i class="bi bi-journal-x"></i></span><div><strong>{{ wrong_book_due_count or 0 }}</strong><span>待复盘错题</span></div></div>
     </section>
 
     <div class="workspace-grid">
         <main class="main-stack">
-            <section class="today-panel">
+            <section class="today-grid">
                 <div class="card focus-card">
-                    <small>本周学习</small>
+                    <div class="text-white-50 small">本周学习</div>
                     <div class="time">{{ (week_study_time / 60)|round(1) }}h</div>
-                    <p class="mb-3">本月累计 {{ (month_study_minutes / 60)|round(1) }}h，当前有 {{ plan_count }} 个学习计划在推进。</p>
+                    <p class="text-white-50 mb-3">本月 {{ (month_study_minutes / 60)|round(1) }}h · 进行中计划 {{ plan_count }}</p>
                     <div class="d-flex flex-wrap gap-2">
-                        <a href="{{ url_for('stats.index') }}" class="btn btn-light btn-sm">查看统计</a>
-                        <a href="{{ url_for('stats.supervision') }}" class="btn btn-outline-light btn-sm">开始专注</a>
+                        <a href="{{ url_for('stats.supervision') }}" class="btn btn-light btn-sm">开始专注</a>
+                        <a href="{{ url_for('stats.index') }}" class="btn btn-outline-light btn-sm">学习统计</a>
                     </div>
                 </div>
 
-                <div class="card trend-card">
-                    <div class="panel-title">
-                        <h2>近 14 天趋势</h2>
-                        <a href="{{ url_for('stats.index') }}" class="btn btn-sm btn-outline-primary">详情</a>
+                <div class="card">
+                    <div class="card-body">
+                        <div class="section-head">
+                            <h2>近 14 天趋势</h2>
+                            <a href="{{ url_for('stats.index') }}" class="btn btn-sm btn-outline-primary">详情</a>
+                        </div>
+                        {% if growth_data %}
+                        <div class="trend-bars" aria-label="近 14 天学习时长趋势">
+                            {% for value in growth_data %}
+                            {% set bar_height = ((value / max_growth * 96)|round(0)) if max_growth else 4 %}
+                            <div class="trend-bar" style="height: {{ 8 + bar_height }}px;" title="{{ value }} 分钟"></div>
+                            {% endfor %}
+                        </div>
+                        <div class="trend-labels">
+                            <span>{{ growth_labels[0] if growth_labels else '' }}</span>
+                            <span>{{ growth_labels[-1] if growth_labels else '' }}</span>
+                        </div>
+                        {% else %}
+                        <div class="empty-soft">暂无趋势数据。</div>
+                        {% endif %}
                     </div>
-                    {% if growth_data %}
-                    <div class="trend-bars" aria-label="近 14 天学习时长趋势">
-                        {% for value in growth_data %}
-                        {% set bar_height = ((value / max_growth * 96)|round(0)) if max_growth else 4 %}
-                        <div class="trend-bar" style="height: {{ 8 + bar_height }}px;" title="{{ value }} 分钟"></div>
-                        {% endfor %}
-                    </div>
-                    <div class="trend-labels">
-                        <span>{{ growth_labels[0] if growth_labels else '' }}</span>
-                        <span>{{ growth_labels[-1] if growth_labels else '' }}</span>
-                    </div>
-                    {% else %}
-                    <div class="empty-soft">开始学习后，这里会出现趋势。</div>
-                    {% endif %}
                 </div>
             </section>
 
             <section class="card">
                 <div class="card-body">
-                    <div class="panel-title">
+                    <div class="section-head">
                         <h2>最近课程</h2>
                         <a href="{{ url_for('video.index') }}" class="btn btn-sm btn-outline-primary">全部课程</a>
                     </div>
                     {% if recent_videos %}
-                    <div class="course-list">
+                    <div class="course-grid">
                         {% for video in recent_videos[:6] %}
                         <a class="course-card" href="{{ url_for('video.detail', video_id=video.id) }}">
-                            <div class="course-thumb">
+                            <div class="course-thumb mb-3">
                                 {% if video.thumbnail %}
                                 <img src="{{ video.thumbnail }}" alt="{{ video.title }}" referrerpolicy="no-referrer" loading="lazy" decoding="async">
                                 {% else %}
                                 <i class="bi bi-camera-video fs-1 text-primary"></i>
                                 {% endif %}
                             </div>
-                            <div>
-                                <h3 title="{{ video.title }}">{{ video.title }}</h3>
-                                <div class="course-meta mt-2">
-                                    <span>{{ video.platform or '课程资源' }}</span>
-                                    <span>{{ (video.duration or 0) // 60 }} 分钟</span>
-                                </div>
-                            </div>
+                            <h3 class="h6 mb-1" title="{{ video.title }}">{{ video.title }}</h3>
+                            <div class="small text-muted">{{ video.platform or '课程' }} · {{ (video.duration or 0) // 60 }} 分钟</div>
                         </a>
                         {% endfor %}
                     </div>
                     {% else %}
-                    <div class="empty-soft">
-                        <div>
-                            <div class="mb-2"><i class="bi bi-inboxes fs-2 text-primary"></i></div>
-                            <div>还没有课程资源</div>
-                            <a href="{{ url_for('video.add') }}" class="btn btn-sm btn-primary mt-3">添加课程</a>
-                        </div>
-                    </div>
+                    <div class="empty-soft"><a href="{{ url_for('video.add') }}" class="btn btn-sm btn-primary">添加课程</a></div>
                     {% endif %}
                 </div>
             </section>
 
             <section class="card">
                 <div class="card-body">
-                    <div class="panel-title">
+                    <div class="section-head">
                         <h2>最近笔记</h2>
                         <a href="{{ url_for('note.index') }}" class="btn btn-sm btn-outline-primary">全部笔记</a>
                     </div>
@@ -482,12 +374,7 @@
                         {% endfor %}
                     </div>
                     {% else %}
-                    <div class="empty-soft">
-                        <div>
-                            <div>还没有学习笔记</div>
-                            <a href="{{ url_for('note.create') }}" class="btn btn-sm btn-primary mt-3">创建笔记</a>
-                        </div>
-                    </div>
+                    <div class="empty-soft"><a href="{{ url_for('note.create') }}" class="btn btn-sm btn-primary">创建笔记</a></div>
                     {% endif %}
                 </div>
             </section>
@@ -496,9 +383,7 @@
         <aside class="side-stack">
             <section class="card">
                 <div class="card-body">
-                    <div class="panel-title">
-                        <h3>下一步</h3>
-                    </div>
+                    <div class="section-head"><h3>下一步</h3></div>
                     <div class="recommend-list">
                         {% for item in recommendations[:4] %}
                         <a class="recommend-item" href="{{ item.url }}">
@@ -512,8 +397,8 @@
 
             <section class="card">
                 <div class="card-body">
-                    <div class="panel-title">
-                        <h3>活跃计划</h3>
+                    <div class="section-head">
+                        <h3>进行中的计划</h3>
                         <a href="{{ url_for('stats.planner_showcase') }}" class="btn btn-sm btn-outline-primary">管理</a>
                     </div>
                     <div class="plan-list">
@@ -523,11 +408,11 @@
                                 <strong>{{ plan.title }}</strong>
                                 <span class="badge text-bg-primary">{{ plan.progress }}%</span>
                             </div>
-                            <div class="progress"><div class="progress-bar" style="width: {{ plan.progress }}%;"></div></div>
+                            <div class="progress mt-2" style="height: 8px;"><div class="progress-bar" style="width: {{ plan.progress }}%;"></div></div>
                             <div class="small text-muted mt-2">{{ plan.completed_hours }}h / {{ plan.target_hours }}h</div>
                         </div>
                         {% else %}
-                        <div class="empty-soft">暂无活跃计划</div>
+                        <div class="empty-soft">暂无计划。</div>
                         {% endfor %}
                     </div>
                 </div>
@@ -535,32 +420,12 @@
 
             <section class="card">
                 <div class="card-body">
-                    <div class="panel-title">
-                        <h3>快捷入口</h3>
-                    </div>
-                    <div class="quick-list">
-                        <a href="{{ url_for('note.create') }}" class="quick-action"><i class="bi bi-pencil-square"></i><strong>写笔记</strong></a>
-                        <a href="{{ url_for('stats.wrong_book') }}" class="quick-action"><i class="bi bi-journal-x"></i><strong>错题本</strong></a>
-                        <a href="{{ url_for('ai.index') }}" class="quick-action"><i class="bi bi-stars"></i><strong>学习助手</strong></a>
-                        {% if current_user.username == 'admin' %}
-                        <a href="{{ url_for('stats.admin_showcase') }}" class="quick-action"><i class="bi bi-display"></i><strong>管理大屏</strong></a>
-                        {% else %}
-                        <a href="{{ url_for('community.index') }}" class="quick-action"><i class="bi bi-people"></i><strong>学习社区</strong></a>
-                        {% endif %}
-                    </div>
-                </div>
-            </section>
-
-            <section class="card">
-                <div class="card-body">
-                    <div class="panel-title">
-                        <h3>提交材料</h3>
-                    </div>
-                    <div class="submit-compact">
-                        <div class="submit-item">作品与答辩材料</div>
-                        <div class="submit-item">素材与源码</div>
-                        <div class="submit-item">设计与开发文档</div>
-                        <div class="submit-item">作品演示视频</div>
+                    <div class="section-head"><h3>快捷入口</h3></div>
+                    <div class="quick-actions">
+                        <a href="{{ url_for('note.create') }}" class="quick-link"><i class="bi bi-pencil-square"></i><strong>写笔记</strong></a>
+                        <a href="{{ url_for('stats.wrong_book') }}" class="quick-link"><i class="bi bi-journal-x"></i><strong>错题本</strong></a>
+                        <a href="{{ url_for('ai.index') }}" class="quick-link"><i class="bi bi-stars"></i><strong>学习助手</strong></a>
+                        <a href="{{ url_for('community.index') }}" class="quick-link"><i class="bi bi-people"></i><strong>学习社区</strong></a>
                     </div>
                 </div>
             </section>

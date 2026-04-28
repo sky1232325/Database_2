@@ -94,16 +94,11 @@ class BilibiliService:
         if match:
             max_height = int(match.group(1))
 
-        stream_info = self.get_bilibili_stream_info(url, quality=quality)
-        if stream_info and stream_info.get('source_url'):
-            return stream_info['source_url']
-
         ydl_opts = {
             'quiet': True,
             'no_warnings': True,
             'skip_download': True,
-            'http_headers': self._build_bilibili_headers(),
-            'format': f'best[ext=mp4][height<={max_height}]/best[height<={max_height}]/best'
+            'http_headers': self._build_bilibili_headers()
         }
 
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
