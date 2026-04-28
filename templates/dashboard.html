@@ -1,13 +1,24 @@
 {% extends "base.html" %}
 
-{% block title %}仪表板 - {{ app_name }}{% endblock %}
+{% block title %}仪表盘 - {{ app_name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .pomodoro-time {
+        font-size: 2.4rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+    }
+
+    .pomodoro-panel .quick-duration {
+        min-width: 58px;
+    }
+</style>
+{% endblock %}
 
 {% block content %}
-<h1 class="mb-4">
-    <i class="bi bi-speedometer2"></i> 学习仪表板
-</h1>
+<h1 class="mb-4"><i class="bi bi-speedometer2"></i> 学习仪表盘</h1>
 
-<!-- 统计卡片 -->
 <div class="row g-4 mb-4">
     <div class="col-md-3">
         <div class="card text-white bg-primary">
@@ -20,14 +31,8 @@
                     <i class="bi bi-camera-video display-4 opacity-50"></i>
                 </div>
             </div>
-            <div class="card-footer">
-                <a href="{{ url_for('video.index') }}" class="text-white text-decoration-none">
-                    查看全部 <i class="bi bi-arrow-right"></i>
-                </a>
-            </div>
         </div>
     </div>
-    
     <div class="col-md-3">
         <div class="card text-white bg-success">
             <div class="card-body">
@@ -39,14 +44,8 @@
                     <i class="bi bi-journal-text display-4 opacity-50"></i>
                 </div>
             </div>
-            <div class="card-footer">
-                <a href="{{ url_for('note.index') }}" class="text-white text-decoration-none">
-                    查看全部 <i class="bi bi-arrow-right"></i>
-                </a>
-            </div>
         </div>
     </div>
-    
     <div class="col-md-3">
         <div class="card text-white bg-warning">
             <div class="card-body">
@@ -58,42 +57,29 @@
                     <i class="bi bi-calendar-check display-4 opacity-50"></i>
                 </div>
             </div>
-            <div class="card-footer">
-                <a href="{{ url_for('stats.progress') }}" class="text-white text-decoration-none">
-                    查看全部 <i class="bi bi-arrow-right"></i>
-                </a>
-            </div>
         </div>
     </div>
-    
     <div class="col-md-3">
         <div class="card text-white bg-info">
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
-                        <h6 class="card-subtitle mb-2">本周学习</h6>
+                        <h6 class="card-subtitle mb-2">近 7 天学习</h6>
                         <h2 class="card-title mb-0">{{ (week_study_time / 60)|round(1) }}h</h2>
                     </div>
                     <i class="bi bi-clock-history display-4 opacity-50"></i>
                 </div>
             </div>
-            <div class="card-footer">
-                <a href="{{ url_for('stats.index') }}" class="text-white text-decoration-none">
-                    查看统计 <i class="bi bi-arrow-right"></i>
-                </a>
-            </div>
         </div>
     </div>
 </div>
 
-<div class="row">
-    <!-- 最近的视频 -->
-    <div class="col-md-8">
+<div class="row g-4">
+    <div class="col-lg-8">
         <div class="card mb-4">
-            <div class="card-header bg-white">
-                <h5 class="mb-0">
-                    <i class="bi bi-camera-video-fill"></i> 最近添加的视频
-                </h5>
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="bi bi-camera-video-fill"></i> 最近添加的视频</h5>
+                <a href="{{ url_for('video.index') }}" class="btn btn-sm btn-outline-primary">查看全部</a>
             </div>
             <div class="card-body">
                 {% if recent_videos %}
@@ -102,11 +88,7 @@
                     <div class="col-md-6">
                         <div class="card h-100">
                             {% if video.thumbnail %}
-                            <img src="{{ video.thumbnail }}" 
-                                 class="card-img-top" 
-                                 alt="{{ video.title }}" 
-                                 referrerpolicy="no-referrer"
-                                 style="height: 150px; object-fit: cover;">
+                            <img src="{{ video.thumbnail }}" class="card-img-top" alt="{{ video.title }}" referrerpolicy="no-referrer" style="height: 150px; object-fit: cover;">
                             {% else %}
                             <div class="card-img-top bg-secondary d-flex align-items-center justify-content-center" style="height: 150px;">
                                 <i class="bi bi-camera-video display-4 text-white"></i>
@@ -114,119 +96,332 @@
                             {% endif %}
                             <div class="card-body">
                                 <h6 class="card-title text-truncate" title="{{ video.title }}">{{ video.title }}</h6>
-                                <p class="card-text small text-muted">
-                                    <i class="bi bi-clock"></i> {{ video.duration // 60 }}分钟
-                                    <span class="ms-2"><i class="bi bi-tag"></i> {{ video.platform }}</span>
+                                <p class="card-text small text-muted mb-2">
+                                    <i class="bi bi-tag"></i> {{ video.platform or '未知' }}
                                 </p>
-                                <a href="{{ url_for('video.detail', video_id=video.id) }}" class="btn btn-sm btn-outline-primary">
-                                    查看详情
-                                </a>
+                                <a href="{{ url_for('video.detail', video_id=video.id) }}" class="btn btn-sm btn-outline-primary">查看详情</a>
                             </div>
                         </div>
                     </div>
                     {% endfor %}
                 </div>
                 {% else %}
-                <p class="text-muted text-center py-4">
-                    还没有添加视频,<a href="{{ url_for('video.add') }}">立即添加</a>
-                </p>
+                <p class="text-muted mb-0">还没有视频，先去添加一个课程资源。</p>
                 {% endif %}
+            </div>
+        </div>
+
+        <div class="card pomodoro-panel">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="bi bi-stopwatch"></i> 番茄钟</h5>
+                <span class="badge text-bg-light" id="pomodoroStateText">未开始</span>
+            </div>
+            <div class="card-body">
+                <div class="row g-3 align-items-center">
+                    <div class="col-md-7">
+                        <input id="pomodoroTask" class="form-control mb-2" placeholder="当前专注任务，例如：数据库第 3 章">
+                        <select id="pomodoroPlan" class="form-select mb-2">
+                            <option value="">不关联学习计划</option>
+                            {% for plan in active_plans %}
+                            <option value="{{ plan.id }}">{{ plan.title }}</option>
+                            {% endfor %}
+                        </select>
+                        <div class="d-flex flex-wrap gap-2 mb-2">
+                            <button class="btn btn-outline-secondary btn-sm quick-duration" data-duration="15">15 分</button>
+                            <button class="btn btn-outline-primary btn-sm quick-duration active" data-duration="25">25 分</button>
+                            <button class="btn btn-outline-secondary btn-sm quick-duration" data-duration="30">30 分</button>
+                            <button class="btn btn-outline-secondary btn-sm quick-duration" data-duration="45">45 分</button>
+                            <button class="btn btn-outline-secondary btn-sm quick-duration" data-duration="60">60 分</button>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <button class="btn btn-primary" id="pomodoroStartBtn">
+                                <i class="bi bi-play-fill"></i> 开始
+                            </button>
+                            <button class="btn btn-success" id="pomodoroCompleteBtn" disabled>
+                                <i class="bi bi-check2-circle"></i> 完成
+                            </button>
+                            <button class="btn btn-outline-danger" id="pomodoroInterruptBtn" disabled>
+                                <i class="bi bi-x-circle"></i> 中断
+                            </button>
+                        </div>
+                    </div>
+                    <div class="col-md-5 text-center">
+                        <div class="pomodoro-time" id="pomodoroTime">25:00</div>
+                        <div class="text-muted small" id="pomodoroMeta">等待开始</div>
+                    </div>
+                </div>
+
+                <hr>
+
+                <div class="row text-center">
+                    <div class="col-4">
+                        <div class="fw-bold fs-4" id="pomodoroCompletedCount">0</div>
+                        <small class="text-muted">已完成</small>
+                    </div>
+                    <div class="col-4">
+                        <div class="fw-bold fs-4" id="pomodoroFocusMinutes">0</div>
+                        <small class="text-muted">专注分钟</small>
+                    </div>
+                    <div class="col-4">
+                        <div class="fw-bold fs-4" id="pomodoroRate">0%</div>
+                        <small class="text-muted">完成率</small>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
-    
-    <!-- 最近的笔记 -->
-    <div class="col-md-4">
-        <!-- 活跃的学习计划 -->
+
+    <div class="col-lg-4">
         <div class="card mb-4">
             <div class="card-header bg-white d-flex justify-content-between align-items-center">
-                <h5 class="mb-0">
-                    <i class="bi bi-calendar-check"></i> 活跃的学习计划
-                </h5>
-                <a href="{{ url_for('stats.plan_list') }}" class="btn btn-sm btn-outline-primary">
-                    全部
-                </a>
+                <h5 class="mb-0"><i class="bi bi-calendar-check"></i> 活跃学习计划</h5>
+                <a href="{{ url_for('stats.plan_list') }}" class="btn btn-sm btn-outline-primary">全部</a>
             </div>
             <div class="card-body">
                 {% if active_plans %}
-                <div class="list-group list-group-flush">
                     {% for plan in active_plans[:3] %}
-                    <div class="list-group-item px-0">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <h6 class="mb-0 text-truncate" style="max-width: 70%;">{{ plan.title }}</h6>
+                    <div class="mb-3" data-plan-card="{{ plan.id }}">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <strong class="text-truncate me-2">{{ plan.title }}</strong>
                             <span class="badge bg-primary">{{ plan.progress }}%</span>
                         </div>
-                        <div class="progress" style="height: 6px;">
-                            <div class="progress-bar bg-primary" 
-                                 role="progressbar" 
-                                 style="width: {{ plan.progress }}%"
-                                 aria-valuenow="{{ plan.progress }}" 
-                                 aria-valuemin="0" 
-                                 aria-valuemax="100">
-                            </div>
+                        <div class="progress mt-2" style="height: 8px;">
+                            <div class="progress-bar" style="width: {{ plan.progress }}%"></div>
                         </div>
-                        <div class="d-flex justify-content-between mt-1">
+                        <div class="d-flex justify-content-between align-items-center mt-2">
                             <small class="text-muted">{{ plan.completed_hours }}h / {{ plan.target_hours }}h</small>
-                            <small class="text-muted">{{ plan.end_date.strftime('%m-%d') }} 截止</small>
+                            <button type="button" class="btn btn-sm btn-outline-primary" onclick="startPlanPomodoro({{ plan.id }}, {{ plan.title|tojson }})">计划番茄</button>
                         </div>
                     </div>
                     {% endfor %}
-                </div>
                 {% else %}
-                <p class="text-muted text-center py-3">
-                    还没有学习计划,<a href="{{ url_for('stats.plan_create') }}">创建一个</a>
-                </p>
+                <p class="text-muted mb-0">还没有学习计划。</p>
                 {% endif %}
             </div>
         </div>
-        
+
         <div class="card mb-4">
             <div class="card-header bg-white">
-                <h5 class="mb-0">
-                    <i class="bi bi-journal-text"></i> 最近更新的笔记
-                </h5>
+                <h5 class="mb-0"><i class="bi bi-journal-text"></i> 最近更新的笔记</h5>
             </div>
             <div class="card-body">
                 {% if recent_notes %}
                 <div class="list-group list-group-flush">
                     {% for note in recent_notes %}
                     <a href="{{ url_for('note.detail', id=note.id) }}" class="list-group-item list-group-item-action">
-                        <div class="d-flex w-100 justify-content-between">
-                            <h6 class="mb-1 text-truncate">{{ note.title }}</h6>
-                        </div>
+                        <div class="fw-semibold text-truncate">{{ note.title }}</div>
                         <small class="text-muted">{{ note.updated_at.strftime('%Y-%m-%d %H:%M') }}</small>
                     </a>
                     {% endfor %}
                 </div>
                 {% else %}
-                <p class="text-muted text-center py-4">
-                    还没有笔记,<a href="{{ url_for('note.create') }}">创建第一篇笔记</a>
-                </p>
+                <p class="text-muted mb-0">还没有笔记。</p>
                 {% endif %}
             </div>
         </div>
-        
-        <!-- 快捷操作 -->
+
         <div class="card">
             <div class="card-header bg-white">
-                <h5 class="mb-0">
-                    <i class="bi bi-lightning-fill"></i> 快捷操作
-                </h5>
+                <h5 class="mb-0"><i class="bi bi-lightning-fill"></i> 快捷操作</h5>
             </div>
-            <div class="card-body">
-                <div class="d-grid gap-2">
-                    <a href="{{ url_for('video.add') }}" class="btn btn-primary">
-                        <i class="bi bi-plus-circle"></i> 添加视频
-                    </a>
-                    <a href="{{ url_for('note.create') }}" class="btn btn-success">
-                        <i class="bi bi-plus-circle"></i> 创建笔记
-                    </a>
-                    <a href="{{ url_for('ai.index') }}" class="btn btn-warning">
-                        <i class="bi bi-robot"></i> AI助手
-                    </a>
-                </div>
+            <div class="card-body d-grid gap-2">
+                <a href="{{ url_for('video.add') }}" class="btn btn-primary"><i class="bi bi-plus-circle"></i> 添加视频</a>
+                <a href="{{ url_for('video.manual_course') }}" class="btn btn-outline-primary"><i class="bi bi-journal-plus"></i> 手动课程</a>
+                <a href="{{ url_for('note.create') }}" class="btn btn-success"><i class="bi bi-plus-circle"></i> 创建笔记</a>
+                <a href="{{ url_for('ai.index') }}" class="btn btn-warning"><i class="bi bi-robot"></i> AI 助手</a>
             </div>
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(() => {
+    let selectedDuration = 25;
+    let currentSession = null;
+    let timer = null;
+    let autoCompleted = false;
+
+    const taskInput = document.getElementById('pomodoroTask');
+    const planSelect = document.getElementById('pomodoroPlan');
+    const startBtn = document.getElementById('pomodoroStartBtn');
+    const completeBtn = document.getElementById('pomodoroCompleteBtn');
+    const interruptBtn = document.getElementById('pomodoroInterruptBtn');
+    const timeEl = document.getElementById('pomodoroTime');
+    const metaEl = document.getElementById('pomodoroMeta');
+    const stateEl = document.getElementById('pomodoroStateText');
+
+    document.querySelectorAll('.quick-duration').forEach((button) => {
+        button.addEventListener('click', () => {
+            document.querySelectorAll('.quick-duration').forEach((btn) => {
+                btn.classList.remove('btn-outline-primary', 'active');
+                btn.classList.add('btn-outline-secondary');
+            });
+            button.classList.remove('btn-outline-secondary');
+            button.classList.add('btn-outline-primary', 'active');
+            selectedDuration = Number(button.dataset.duration || 25);
+            if (!currentSession) {
+                renderTime(selectedDuration * 60);
+            }
+        });
+    });
+
+    startBtn.addEventListener('click', startPomodoro);
+    completeBtn.addEventListener('click', completePomodoro);
+    interruptBtn.addEventListener('click', interruptPomodoro);
+
+    loadCurrentSession();
+    loadStatistics();
+
+    async function loadCurrentSession() {
+        const response = await fetch('/api/pomodoro/current');
+        const data = await response.json();
+        if (data.success && data.session) {
+            currentSession = data.session;
+            taskInput.value = currentSession.task_name || '';
+            planSelect.value = currentSession.task_type === 'study_plan' ? String(currentSession.task_id || '') : '';
+            selectedDuration = currentSession.duration || 25;
+            syncDurationButtons(selectedDuration);
+            startTicker();
+        } else {
+            renderIdle();
+        }
+    }
+
+    async function loadStatistics() {
+        const response = await fetch('/api/pomodoro/statistics?days=7');
+        const data = await response.json();
+        if (!data.success) return;
+        document.getElementById('pomodoroCompletedCount').textContent = data.data.total_completed || 0;
+        document.getElementById('pomodoroFocusMinutes').textContent = data.data.total_focus_time || 0;
+        document.getElementById('pomodoroRate').textContent = `${data.data.completion_rate || 0}%`;
+    }
+
+    async function startPomodoro() {
+        const selectedPlanId = planSelect.value ? Number(planSelect.value) : null;
+        const response = await fetch('/api/pomodoro/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                task_name: taskInput.value.trim() || '专注学习',
+                task_type: selectedPlanId ? 'study_plan' : 'custom',
+                task_id: selectedPlanId,
+                duration: selectedDuration,
+                white_noise: 'none'
+            })
+        });
+        const data = await response.json();
+        if (!response.ok || !data.success) {
+            alert(data.message || '启动失败');
+            return;
+        }
+        currentSession = data;
+        currentSession.status = 'working';
+        startTicker();
+        loadStatistics();
+    }
+
+    async function completePomodoro() {
+        if (!currentSession?.session_id) return;
+        const response = await fetch(`/api/pomodoro/complete/${currentSession.session_id}`, { method: 'POST' });
+        const data = await response.json();
+        if (!response.ok || !data.success) {
+            alert(data.message || '完成失败');
+            return;
+        }
+        if (data.plan_progress) updatePlanCard(data.plan_progress);
+        renderIdle(data.message || '番茄钟已完成');
+        await loadStatistics();
+    }
+
+    async function interruptPomodoro() {
+        if (!currentSession?.session_id) return;
+        const response = await fetch(`/api/pomodoro/interrupt/${currentSession.session_id}`, { method: 'POST' });
+        const data = await response.json();
+        if (!response.ok || !data.success) {
+            alert(data.message || '中断失败');
+            return;
+        }
+        renderIdle(data.message || '番茄钟已中断');
+        await loadStatistics();
+    }
+
+    function startTicker() {
+        autoCompleted = false;
+        if (timer) clearInterval(timer);
+        stateEl.textContent = '进行中';
+        startBtn.disabled = true;
+        completeBtn.disabled = false;
+        interruptBtn.disabled = false;
+        updateClock();
+        timer = setInterval(updateClock, 1000);
+    }
+
+    function updateClock() {
+        if (!currentSession) {
+            renderIdle();
+            return;
+        }
+
+        const startedAt = new Date(currentSession.started_at);
+        const endTime = startedAt.getTime() + (currentSession.duration * 60 * 1000);
+        const secondsLeft = Math.max(0, Math.floor((endTime - Date.now()) / 1000));
+        renderTime(secondsLeft);
+        metaEl.textContent = currentSession.task_name || '专注学习';
+
+        if (secondsLeft <= 0 && !autoCompleted) {
+            autoCompleted = true;
+            completePomodoro();
+        }
+    }
+
+    function renderTime(totalSeconds) {
+        const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, '0');
+        const seconds = String(totalSeconds % 60).padStart(2, '0');
+        timeEl.textContent = `${minutes}:${seconds}`;
+    }
+
+    function renderIdle(message = '等待开始') {
+        if (timer) clearInterval(timer);
+        timer = null;
+        currentSession = null;
+        stateEl.textContent = '未开始';
+        metaEl.textContent = message;
+        startBtn.disabled = false;
+        completeBtn.disabled = true;
+        interruptBtn.disabled = true;
+        planSelect.value = '';
+        renderTime(selectedDuration * 60);
+    }
+
+    function syncDurationButtons(duration) {
+        document.querySelectorAll('.quick-duration').forEach((button) => {
+            const active = Number(button.dataset.duration) === duration;
+            button.classList.toggle('btn-outline-primary', active);
+            button.classList.toggle('active', active);
+            button.classList.toggle('btn-outline-secondary', !active);
+        });
+    }
+
+    function startPlanPomodoro(planId, planTitle) {
+        planSelect.value = String(planId);
+        taskInput.value = `${planTitle} 专注学习`;
+        startPomodoro();
+    }
+
+    function updatePlanCard(planProgress) {
+        const card = document.querySelector(`[data-plan-card="${planProgress.id}"]`);
+        if (!card) return;
+        const badge = card.querySelector('.badge');
+        const bar = card.querySelector('.progress-bar');
+        const meta = card.querySelector('small.text-muted');
+        if (badge) badge.textContent = `${planProgress.progress}%`;
+        if (bar) bar.style.width = `${planProgress.progress}%`;
+        if (meta) meta.textContent = `${planProgress.completed_hours}h / ${planProgress.target_hours}h`;
+    }
+
+    window.startPlanPomodoro = startPlanPomodoro;
+})();
+</script>
 {% endblock %}

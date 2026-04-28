@@ -70,7 +70,7 @@ def register():
         # 创建新用户
         password_hash = generate_password_hash(password)
         cursor.execute("""
-            INSERT INTO users (username, email, password_hash, nickname) 
+            INSERT INTO users (username, email, password, nickname)
             VALUES (%s, %s, %s, %s)
         """, (username, email, password_hash, username))
         
@@ -102,16 +102,16 @@ def login():
         
         # 查找用户(支持用户名或邮箱登录)
         cursor.execute("""
-            SELECT * FROM users 
-            WHERE (username = %s OR email = %s) AND is_active = TRUE
+            SELECT * FROM users
+            WHERE username = %s OR email = %s
         """, (username, username))
-        
+
         user_data = cursor.fetchone()
-        
-        if user_data and check_password_hash(user_data['password_hash'], password):
+
+        if user_data and check_password_hash(user_data['password'], password):
             # 更新最后登录时间
             cursor.execute("""
-                UPDATE users SET last_login = CURRENT_TIMESTAMP 
+                UPDATE users SET updated_at = CURRENT_TIMESTAMP
                 WHERE id = %s
             """, (user_data['id'],))
             db.commit()
@@ -246,8 +246,8 @@ def change_password():
         
         new_password_hash = generate_password_hash(new_password)
         cursor.execute("""
-            UPDATE users 
-            SET password_hash = %s
+            UPDATE users
+            SET password = %s
             WHERE id = %s
         """, (new_password_hash, current_user.id))
         

@@ -93,17 +93,16 @@ class StudyTracker:
             # 更新用户总学习时长和经验值
             cursor.execute("""
                 UPDATE users 
-                SET total_study_time = total_study_time + %s,
-                    experience = experience + %s
+                SET exp = exp + %s
                 WHERE id = %s
-            """, (duration_minutes, duration_minutes * 2, user_id))  # 每分钟获得2经验
+            """, (duration_minutes * 2, user_id))  # 每分钟获得2经验
             
             # 检查是否需要升级
-            cursor.execute("SELECT level, experience FROM users WHERE id = %s", (user_id,))
+            cursor.execute("SELECT level, exp FROM users WHERE id = %s", (user_id,))
             user = cursor.fetchone()
             
             if user:
-                new_level = self._calculate_level(user['experience'])
+                new_level = self._calculate_level(user['exp'])
                 if new_level > user['level']:
                     cursor.execute("""
                         UPDATE users SET level = %s WHERE id = %s

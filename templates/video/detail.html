@@ -1,507 +1,834 @@
-﻿{% extends "base.html" %}
+{% extends "base.html" %}
 
-{% block title %}{{ video.title }} - {{ super() }}{% endblock %}
+{% block title %}{{ video.title }} - {{ app_name }}{% endblock %}
 
-{% block head %}
-{{ super() }}
-<link href="https://vjs.zencdn.net/8.10.0/video-js.css" rel="stylesheet">
+{% block extra_css %}
 <style>
-    .player-container { background: #000; }
-    
-    /* 剧集列表样式 - B站风格 */
-    .episode-scroll-container {
-        max-height: 320px;  /* 进一步缩小,类似B站 */
-        overflow-y: auto;
-        overflow-x: hidden;
-        scroll-behavior: smooth;
-        background: #fafafa;  /* 浅灰背景 */
-    }
-    
-    /* 自定义滚动条 - 更细 */
-    .episode-scroll-container::-webkit-scrollbar {
-        width: 6px;
-    }
-    .episode-scroll-container::-webkit-scrollbar-track {
-        background: #f1f1f1;
-    }
-    .episode-scroll-container::-webkit-scrollbar-thumb {
-        background: #c1c1c1;
-        border-radius: 3px;
-        transition: background 0.3s;
-    }
-    .episode-scroll-container::-webkit-scrollbar-thumb:hover {
-        background: #a8a8a8;
-    }
-    
-    /* 剧集项样式 - B站风格,更紧凑 */
-    .episode-item {
-        cursor: pointer;
-        border: none;
-        padding: 6px 10px !important;  /* 更紧凑的内边距 */
-        transition: all 0.15s;
-        border-bottom: 1px solid #e3e5e7 !important;
-        background: #fff;
-        margin: 0 !important;
-    }
-    .episode-item:last-child {
-        border-bottom: none !important;
-    }
-    .episode-item.active {
-        background-color: #e5f2ff !important;
-        color: #00a1d6;  /* B站蓝 */
-    }
-    .episode-item:hover {
-        background-color: #f4f5f7 !important;
-    }
-    
-    /* 剧集标题 - 单行显示 */
-    .episode-title {
-        font-size: 12px;  /* 更小的字号 */
-        line-height: 1.4;
+    .player-frame {
+        background: #0f172a;
+        border-radius: 14px;
         overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;  /* 单行 */
-        flex: 1;
-        margin-left: 6px;
-        color: #212121;
     }
-    .episode-item.active .episode-title {
-        color: #00a1d6;
-        font-weight: 500;
+
+    .episode-list {
+        max-height: 430px;
+        overflow-y: auto;
     }
-    
-    /* 剧集编号徽章 - B站风格 */
-    .episode-badge {
-        font-size: 11px;
-        padding: 1px 5px;
-        font-weight: normal;
-        background-color: transparent !important;
-        color: #999;
-        border: none;
-        min-width: 28px;
-        text-align: center;
+
+    .episode-item.active {
+        background: #eef6ff;
+        border-color: #cfe2ff;
     }
-    .episode-item.active .episode-badge {
-        background-color: transparent !important;
-        color: #00a1d6;
-        font-weight: 600;
+
+    .video-ai-modal .modal-content {
+        min-height: 70vh;
     }
-    
-    /* 时长标签 */
-    .episode-duration {
-        font-size: 11px;
-        color: #999;
-        white-space: nowrap;
+
+    .video-ai-messages {
+        min-height: 340px;
+        max-height: 52vh;
+        overflow-y: auto;
     }
-    .episode-item.active .episode-duration {
-        color: #00a1d6;
+
+    .video-ai-bubble {
+        max-width: 85%;
     }
-    
-    /* 卡片头部 */
-    .episode-card-header {
-        background: linear-gradient(to right, #00a1d6, #00b5e5) !important;
-        padding: 8px 12px !important;
-        border: none !important;
+
+    .video-ai-content p:last-child,
+    .video-ai-content ul:last-child,
+    .video-ai-content ol:last-child,
+    .video-ai-content pre:last-child {
+        margin-bottom: 0;
     }
-    .episode-card-header h6 {
-        font-size: 14px;
-        margin: 0;
+
+    .video-ai-content pre {
+        margin: 0.75rem 0;
+        padding: 0.85rem 1rem;
+        border-radius: 12px;
+        background: #0f172a;
+        color: #e2e8f0;
+        overflow-x: auto;
     }
-    
-    /* 标签样式 */
-    .tag-badge { 
-        cursor: pointer; 
-        transition: all 0.2s; 
+
+    .video-ai-content code {
+        padding: 0.12rem 0.35rem;
+        border-radius: 6px;
+        background: rgba(15, 23, 42, 0.08);
+        color: #b42318;
     }
-    .tag-badge:hover { 
-        transform: scale(1.05); 
+
+    .video-ai-content pre code {
+        padding: 0;
+        background: transparent;
+        color: inherit;
     }
-    
-    /* 移动端优化 */
-    @media (max-width: 768px) {
-        .episode-scroll-container {
-            max-height: 300px;
-        }
-        .episode-title {
-            font-size: 12px;
+
+    .video-ai-content ul,
+    .video-ai-content ol {
+        padding-left: 1.2rem;
+    }
+
+    .floating-pomodoro {
+        position: fixed;
+        right: 20px;
+        bottom: 20px;
+        z-index: 1055;
+        width: min(360px, calc(100vw - 24px));
+    }
+
+    .floating-pomodoro .card {
+        border: 0;
+        border-radius: 18px;
+        box-shadow: 0 18px 48px rgba(15, 23, 42, 0.18);
+        overflow: hidden;
+    }
+
+    .floating-pomodoro .card-header {
+        background: linear-gradient(135deg, #0d6efd, #0b5ed7);
+        color: #fff;
+        border-bottom: 0;
+    }
+
+    .floating-pomodoro.collapsed .floating-pomodoro-body {
+        display: none;
+    }
+
+    .floating-pomodoro-time {
+        font-size: clamp(2rem, 4vw, 2.8rem);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        line-height: 1;
+    }
+
+    .floating-pomodoro .btn-duration.active {
+        color: #fff;
+        background: #0d6efd;
+        border-color: #0d6efd;
+    }
+
+    @media (max-width: 991.98px) {
+        .floating-pomodoro {
+            right: 12px;
+            bottom: 12px;
+            width: calc(100vw - 24px);
         }
     }
 </style>
 {% endblock %}
 
 {% block content %}
-<script src="https://vjs.zencdn.net/8.10.0/video.min.js"></script>
+<div class="row g-4 mt-1">
+    <div class="col-lg-8">
+        <div class="card mb-3">
+            <div class="card-body">
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <button type="button" class="btn btn-primary btn-sm player-btn active" data-line="recommended">推荐方案</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm player-btn" data-line="raw">原网页</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm player-btn" data-line="custom1">备用线路 1</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm player-btn" data-line="custom2">备用线路 2</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#parserConfigModal">配置线路</button>
+                </div>
 
-<script>
-const videoUrl = "{{ video.url }}";
-const videoPlatform = "{{ video.platform }}";
-window.videoId = {{ video.id }};  // 改为全局变量,供所有script标签使用
-const videoId = window.videoId;
-let currentEpisodeId = null;
+                <div class="ratio ratio-16x9 player-frame" id="videoPlayer">
+                    <div class="d-flex align-items-center justify-content-center text-white">
+                        <div class="text-center">
+                            <div class="spinner-border mb-3"></div>
+                            <div>播放器加载中</div>
+                        </div>
+                    </div>
+                </div>
 
-const parsers = {
-    'parser1': 'https://jx.m3u8.tv/jiexi/?url=',
-    'parser2': 'https://jx.xmflv.com/?url=',
-    'parser3': 'https://jx.playerjy.com/?url='
-};
-
-function getDefaultPlayer(url) {
-    const platform = videoPlatform.toLowerCase();
-    
-    // 仅当URL中确实包含bilibili域名时才使用原生播放器
-    if ((platform.includes('bilibili') || platform.includes('b站')) && 
-        (url.includes('bilibili.com') || url.includes('b23.tv'))) {
-        const bvMatch = url.match(/BV[\w]+/);
-        // 提取分P参数,默认为1
-        const pageMatch = url.match(/[?&]p=(\d+)/);
-        const page = pageMatch ? pageMatch[1] : 1;
-        
-        if (bvMatch) return `https://player.bilibili.com/player.html?bvid=${bvMatch[0]}&page=${page}&high_quality=1&danmaku=0&t=${Date.now()}`;
-        const avMatch = url.match(/av(\d+)/);
-        if (avMatch) return `https://player.bilibili.com/player.html?aid=${avMatch[1]}&page=${page}&high_quality=1&danmaku=0&t=${Date.now()}`;
-    }
-    
-    // YouTube视频使用官方embed播放器
-    if (platform.includes('youtube') && (url.includes('youtube.com') || url.includes('youtu.be'))) {
-        const match = url.match(/[?&]v=([^&]+)|youtu\.be\/([^?]+)/);
-        const vid = match ? (match[1] || match[2]) : null;
-        if (vid) return `https://www.youtube.com/embed/${vid}`;
-    }
-    
-    // 爱奇艺视频 - 使用解析器播放（爱奇艺没有官方iframe embed）
-    if (platform.includes('iqiyi') && url.includes('iqiyi.com')) {
-        // 爱奇艺需要通过第三方解析器播放
-        return parsers.parser1 + encodeURIComponent(url);
-    }
-    
-    // 其他平台使用第三方解析器
-    return parsers.parser1 + encodeURIComponent(url);
-}
-
-function switchPlayer(parserType, customUrl = null) {
-    const playerContainer = document.getElementById('videoPlayer');
-    const urlToPlay = customUrl || videoUrl;
-    const platform = videoPlatform.toLowerCase();
-    
-    document.querySelectorAll('[id^="btn-"]').forEach(btn => btn.classList.remove('active'));
-    const activeBtn = document.getElementById(`btn-${parserType}`);
-    if (activeBtn) activeBtn.classList.add('active');
-    
-    playerContainer.innerHTML = `
-        <div class="d-flex align-items-center justify-content-center bg-dark text-white h-100">
-            <div class="text-center">
-                <div class="spinner-border text-light mb-3"></div>
-                <p>正在加载视频播放器...</p>
-                <small class="text-muted">如果长时间无法加载,请切换其他线路</small>
+                <div class="mt-3 d-flex flex-wrap gap-2">
+                    <a href="{{ url_for('note.create', video_id=video.id) }}" class="btn btn-sm btn-primary">记笔记</a>
+                    <button type="button" class="btn btn-sm btn-success" onclick="openVideoAiModal()">AI 助手</button>
+                    <a href="{{ video.url }}" target="_blank" class="btn btn-sm btn-outline-secondary">打开原页面</a>
+                    <button class="btn btn-sm btn-outline-danger ms-auto" onclick="deleteVideo({{ video.id }})">删除</button>
+                </div>
             </div>
         </div>
-    `;
-    
-    let playerUrl = (parserType === 'default') ? getDefaultPlayer(urlToPlay) : parsers[parserType] + encodeURIComponent(urlToPlay);
-    
-    const timeoutId = setTimeout(() => {
-        if (playerContainer.innerHTML.includes('正在加载视频播放器')) {
-            playerContainer.innerHTML = `
-                <div class="d-flex align-items-center justify-content-center bg-warning text-dark h-100">
-                    <div class="text-center p-4">
-                        <i class="bi bi-exclamation-triangle-fill" style="font-size: 3rem;"></i>
-                        <p class="mt-3 mb-3"><strong>播放器加载较慢</strong></p>
-                        <p class="small mb-3">当前线路可能不可用，请尝试其他线路</p>
-                        <button class="btn btn-primary btn-sm me-2" onclick="switchPlayer('parser1')">解析1</button>
-                        <button class="btn btn-primary btn-sm me-2" onclick="switchPlayer('parser2')">解析2</button>
-                        <button class="btn btn-primary btn-sm me-2" onclick="switchPlayer('parser3')">解析3</button>
-                        <button class="btn btn-secondary btn-sm" onclick="location.reload()">刷新</button>
-                    </div>
-                </div>
-            `;
-        }
-    }, 15000);
-    
-    setTimeout(() => {
-        playerContainer.innerHTML = `
-            <iframe src="${playerUrl}" frameborder="0" allowfullscreen="true"
-                allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-                referrerpolicy="no-referrer"
-                sandbox="allow-scripts allow-same-origin allow-presentation allow-forms"
-                style="width: 100%; height: 100%;"
-                onload="clearTimeout(${timeoutId});">
-            </iframe>
-        `;
-    }, 800);
-}
 
-function showToast(message, type = 'info') {
-    const bgClass = {'success': 'bg-success', 'danger': 'bg-danger', 'warning': 'bg-warning', 'info': 'bg-info'}[type] || 'bg-info';
-    const toast = document.createElement('div');
-    toast.className = 'position-fixed bottom-0 end-0 p-3';
-    toast.style.zIndex = '11';
-    toast.innerHTML = `
-        <div class="toast show">
-            <div class="toast-header ${bgClass} text-white">
-                <i class="bi bi-info-circle me-2"></i>
-                <strong class="me-auto">提示</strong>
-                <button type="button" class="btn-close btn-close-white" onclick="this.closest('.position-fixed').remove()"></button>
-            </div>
-            <div class="toast-body">${message}</div>
-        </div>
-    `;
-    document.body.appendChild(toast);
-    setTimeout(() => toast.remove(), 3000);
-}
+        <div class="card mb-3">
+            <div class="card-body">
+                <h3 class="mb-2">{{ video.title }}</h3>
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <span class="badge bg-primary">{{ video.platform or '未知平台' }}</span>
+                    {% if video.duration %}<span class="badge bg-secondary">{{ format_duration(video.duration) }}</span>{% endif %}
+                    {% if video.is_series %}<span class="badge bg-info">{{ video.total_episodes }} 集</span>{% endif %}
+                    {% if video.book_title %}<span class="badge bg-dark">已绑定书籍</span>{% endif %}
+                </div>
 
-function bindEpisodeClicks() {
-    const items = document.querySelectorAll('.episode-item');
-    const scrollContainer = document.querySelector('.episode-scroll-container');
-    
-    items.forEach(item => {
-        item.addEventListener('click', function(e) {
-            e.preventDefault();
-            const url = this.dataset.episodeUrl;
-            const num = this.dataset.episodeNumber;
-            const title = this.querySelector('.episode-title')?.textContent || `第${num}集`;
-            
-            if (!url || url === 'undefined' || url === 'null') {
-                console.error('❌ URL为空或无效!');
-                showToast('剧集URL错误', 'danger');
-                return;
-            }
-            
-            // 更新激活状态
-            document.querySelectorAll('.episode-item').forEach(i => i.classList.remove('active'));
-            this.classList.add('active');
-            currentEpisodeId = parseInt(this.dataset.episodeId);
-            
-            // 自动滚动到当前选中的剧集
-            if (scrollContainer) {
-                const itemTop = this.offsetTop;
-                const itemHeight = this.offsetHeight;
-                const containerHeight = scrollContainer.offsetHeight;
-                const scrollTop = scrollContainer.scrollTop;
-                
-                // 如果项目不在可视区域内,则滚动到中间位置
-                if (itemTop < scrollTop || itemTop + itemHeight > scrollTop + containerHeight) {
-                    scrollContainer.scrollTo({
-                        top: itemTop - (containerHeight / 2) + (itemHeight / 2),
-                        behavior: 'smooth'
-                    });
-                }
-            }
-            
-            // 强制刷新播放器,确保使用新URL
-            const playerContainer = document.getElementById('videoPlayer');
-            playerContainer.innerHTML = `
-                <div class="d-flex flex-column align-items-center justify-content-center bg-dark text-white h-100 p-4">
-                    <div class="spinner-border text-light mb-3" style="width: 3rem; height: 3rem;"></div>
-                    <h5 class="mb-2">正在切换播放</h5>
-                    <p class="text-muted mb-0">P${num}: ${title}</p>
-                </div>
-            `;
-            
-            // 延迟一下确保DOM更新
-            setTimeout(() => {
-                switchPlayer('default', url);
-                showToast(`正在播放 P${num}: ${title}`, 'info');
-            }, 100);
-        });
-    });
-}
+                {% if video.description %}
+                <p class="text-muted mb-3">{{ video.description }}</p>
+                {% endif %}
 
-document.addEventListener('DOMContentLoaded', function() {
-    // 检查是否有剧集
-    const firstEpisode = document.querySelector('.episode-item');
-    if (firstEpisode) {
-        const firstEpisodeUrl = firstEpisode.dataset.episodeUrl;
-        if (firstEpisodeUrl && firstEpisodeUrl !== 'undefined' && firstEpisodeUrl !== 'null') {
-            switchPlayer('default', firstEpisodeUrl);
-        } else {
-            console.warn('⚠️ 第一集URL无效,使用视频主URL');
-            switchPlayer('default');
-        }
-    } else {
-        switchPlayer('default');
-    }
-    
-    setTimeout(bindEpisodeClicks, 100);
-});
-</script>
-
-<div class="container-fluid mt-3">
-    <div class="row">
-        <div class="col-lg-8">
-            <div class="card mb-2">
-                <div class="card-body p-2">
-                    <div class="btn-group btn-group-sm mb-2" role="group">
-                        <button type="button" class="btn btn-outline-primary active" onclick="switchPlayer('default')" id="btn-default">
-                            <i class="bi bi-play-circle"></i> 原生
-                        </button>
-                        <button type="button" class="btn btn-outline-primary" onclick="switchPlayer('parser1')" id="btn-parser1">解析1</button>
-                        <button type="button" class="btn btn-outline-primary" onclick="switchPlayer('parser2')" id="btn-parser2">解析2</button>
-                        <button type="button" class="btn btn-outline-primary" onclick="switchPlayer('parser3')" id="btn-parser3">解析3</button>
-                        <button type="button" class="btn btn-outline-secondary" onclick="location.reload()">
-                            <i class="bi bi-arrow-clockwise"></i> 刷新
-                        </button>
-                    </div>
-                    <div class="ratio ratio-16x9 player-container" id="videoPlayer">
-                        <div class="d-flex align-items-center justify-content-center bg-dark text-white">
-                            <div class="text-center">
-                                <div class="spinner-border text-light mb-2"></div>
-                                <p class="mb-0 small">正在加载...</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="card mb-2">
-                <div class="card-body">
-                    <h5 class="mb-2">{{ video.title }}</h5>
-                    <div class="mb-2">
-                        <span class="badge bg-primary me-1"><i class="bi bi-tv"></i> {{ video.platform or '未知' }}</span>
-                        {% if video.duration %}
-                        <span class="badge bg-secondary me-1"><i class="bi bi-clock"></i> {{ format_duration(video.duration) }}</span>
-                        {% endif %}
-                        {% if video.is_series %}
-                        <span class="badge bg-info me-1"><i class="bi bi-collection-play"></i> {{ video.total_episodes }}集</span>
-                        {% endif %}
-                        <span class="badge bg-success"><i class="bi bi-eye"></i> {{ video.view_count }}</span>
-                    </div>
-                    
-                    {% if progress %}
-                    <div class="mb-2">
-                        <div class="progress" style="height: 20px;">
-                            <div class="progress-bar bg-success" style="width: {{ progress.progress_percent }}%">
-                                {{ "%.1f" | format(progress.progress_percent) }}%
-                            </div>
-                        </div>
-                        <small class="text-muted">
-                            已观看 {{ format_duration(progress.current_position) }} / {{ format_duration(progress.total_duration) }}
-                            {% if progress.is_completed %}<span class="badge bg-success ms-1">✓</span>{% endif %}
-                        </small>
-                    </div>
-                    {% endif %}
-                    
-                    <div class="mb-2">
-                        <div id="videoTags" class="d-inline-block">
-                            {% if tags %}
-                                {% for tag in tags %}
-                                <span class="badge bg-secondary tag-badge me-1 mb-1">
-                                    <i class="bi bi-tag"></i> {{ tag.name }}
-                                    <i class="bi bi-x" onclick="removeTag({{ tag.id }}, this)" style="cursor: pointer;"></i>
-                                </span>
-                                {% endfor %}
-                            {% endif %}
-                        </div>
-                        <button class="btn btn-sm btn-outline-primary" onclick="showAddTagModal()">
-                            <i class="bi bi-plus"></i> 添加标签
-                        </button>
-                    </div>
-                    
-                    <div class="d-flex gap-2">
-                        <a href="{{ url_for('note.create', video_id=video.id) }}" class="btn btn-sm btn-primary">
-                            <i class="bi bi-journal-plus"></i> 笔记
-                        </a>
-                        <a href="{{ url_for('ai.index') }}" class="btn btn-sm btn-success">
-                            <i class="bi bi-robot"></i> AI助手
-                        </a>
-                        <a href="{{ video.url }}" target="_blank" class="btn btn-sm btn-outline-secondary">
-                            <i class="bi bi-box-arrow-up-right"></i> 原页面
-                        </a>
-                        <button class="btn btn-sm btn-outline-danger ms-auto" onclick="deleteVideo({{ video.id }})">
-                            <i class="bi bi-trash"></i> 删除
-                        </button>
-                    </div>
-                </div>
-            </div>
-            
-            {% if video.description %}
-            <div class="card mb-2">
-                <div class="card-body">
-                    <div class="accordion">
-                        <div class="accordion-item border-0">
-                            <h6 class="accordion-header">
-                                <button class="accordion-button collapsed p-2" type="button" data-bs-toggle="collapse" data-bs-target="#desc">
-                                    <i class="bi bi-text-left me-2"></i>视频简介
-                                </button>
-                            </h6>
-                            <div id="desc" class="accordion-collapse collapse">
-                                <div class="accordion-body p-2">
-                                    <p class="small mb-0">{{ video.description }}</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            {% endif %}
-        </div>
-        
-        <div class="col-lg-4">
-            {% if episodes %}
-            <div class="card">
-                <div class="card-header episode-card-header text-white">
-                    <h6 class="mb-0">
-                        <i class="bi bi-list-ul"></i> 
-                        剧集列表
-                        <span class="badge bg-white bg-opacity-25 ms-1">{{ episodes|length }}</span>
-                    </h6>
-                </div>
-                <!-- 可滑动的剧集列表 - B站风格 -->
-                <div class="episode-scroll-container">
-                    <div class="list-group list-group-flush episode-list">
-                        {% for ep in episodes %}
-                        <a href="javascript:void(0)" 
-                           class="list-group-item episode-item {% if loop.index == 1 %}active{% endif %}"
-                           data-episode-id="{{ ep.id }}"
-                           data-episode-url="{{ ep.url }}"
-                           data-episode-number="{{ ep.episode_number }}"
-                           title="{{ ep.title or ('第' + ep.episode_number|string + '集') }}">
-                            <!-- 紧凑单行布局 -->
-                            <div class="d-flex align-items-center">
-                                <span class="episode-badge badge me-2">{{ ep.episode_number }}</span>
-                                <span class="episode-title">{{ ep.title or ('第' + ep.episode_number|string + '集') }}</span>
-                                {% if ep.duration %}
-                                <span class="episode-duration ms-auto">{{ format_duration(ep.duration) }}</span>
-                                {% endif %}
-                            </div>
-                        </a>
+                <div class="mb-3">
+                    <div id="videoTags" class="d-inline-block me-2">
+                        {% for tag in tags %}
+                        <span class="badge bg-secondary me-1 mb-1">
+                            {{ tag.name }}
+                            <i class="bi bi-x ms-1" style="cursor: pointer;" onclick="removeTag({{ tag.id }}, this)"></i>
+                        </span>
                         {% endfor %}
                     </div>
+                    <button class="btn btn-sm btn-outline-primary" onclick="showAddTagModal()">添加标签</button>
                 </div>
-                <!-- 滑动提示 -->
-                {% if episodes|length > 5 %}
-                <div class="card-footer text-center py-1 bg-light">
-                    <small class="text-muted">
-                        <i class="bi bi-arrows-expand"></i> 可滑动查看更多集数
-                    </small>
+
+                {% if progress %}
+                <div>
+                    <div class="d-flex justify-content-between mb-1">
+                        <small class="text-muted">视频观看进度</small>
+                        <small class="text-muted">{{ "%.1f"|format(progress.progress_percent) }}%</small>
+                    </div>
+                    <div class="progress">
+                        <div class="progress-bar bg-success" style="width: {{ progress.progress_percent }}%"></div>
+                    </div>
                 </div>
                 {% endif %}
             </div>
-            {% endif %}
         </div>
+
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="bi bi-book"></i> 绑定书籍</h5>
+            </div>
+            <div class="card-body">
+                {% if video.book_title %}
+                <div class="alert alert-light border">
+                    <div class="fw-semibold">{{ video.book_title }}</div>
+                    <div class="small text-muted">
+                        {% if video.book_author %}作者：{{ video.book_author }}{% endif %}
+                        {% if video.book_total_pages %}<span class="ms-2">总页数：{{ video.book_total_pages }}</span>{% endif %}
+                    </div>
+                    {% if video.book_description %}
+                    <div class="small text-muted mt-2">{{ video.book_description }}</div>
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                <div class="row g-3">
+                    <div class="col-lg-6">
+                        <label class="form-label">绑定已有书籍</label>
+                        <div class="input-group">
+                            <select class="form-select" id="existingBookId">
+                                <option value="">请选择书籍</option>
+                                {% for book in books %}
+                                <option value="{{ book.id }}">{{ book.title }}{% if book.author %} / {{ book.author }}{% endif %}</option>
+                                {% endfor %}
+                            </select>
+                            <button class="btn btn-outline-primary" type="button" onclick="bindExistingBook()">绑定</button>
+                        </div>
+                    </div>
+                    <div class="col-lg-6">
+                        <label class="form-label">新建并绑定书籍</label>
+                        <input class="form-control mb-2" id="newBookTitle" placeholder="书籍名称">
+                        <input class="form-control mb-2" id="newBookAuthor" placeholder="作者，可选">
+                        <input class="form-control mb-2" id="newBookPages" type="number" min="0" placeholder="总页数">
+                        <textarea class="form-control mb-2" id="newBookDescription" rows="3" placeholder="书籍说明，可选"></textarea>
+                        <button class="btn btn-primary" type="button" onclick="bindNewBook()">创建并绑定</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        {% if episodes %}
+        <div class="card mb-3">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="bi bi-list-ul"></i> 剧集列表</h5>
+                <span class="badge bg-primary">{{ episodes|length }}</span>
+            </div>
+            <div class="list-group list-group-flush episode-list">
+                {% for ep in episodes %}
+                <button type="button" class="list-group-item list-group-item-action episode-item {% if loop.first %}active{% endif %}"
+                        data-episode-url="{{ ep.url }}">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <strong>P{{ ep.episode_number }}</strong>
+                            <div class="small text-muted text-truncate" style="max-width: 220px;">{{ ep.title or ('第' ~ ep.episode_number ~ '集') }}</div>
+                        </div>
+                        {% if ep.duration %}<small class="text-muted">{{ format_duration(ep.duration) }}</small>{% endif %}
+                    </div>
+                </button>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
     </div>
 </div>
 
 <div class="modal fade" id="addTagModal" tabindex="-1">
     <div class="modal-dialog modal-sm">
-        <div class="modal-content">
+        <div class="modal-content video-ai-modal">
             <div class="modal-header">
-                <h6 class="modal-title">添加标签</h6>
+                <h5 class="modal-title">添加标签</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <input type="text" id="tagInput" class="form-control form-control-sm" placeholder="输入标签名称" maxlength="20">
-                <small class="text-muted">建议: 编程/设计/语言/课程等</small>
+                <input type="text" id="tagInput" class="form-control" maxlength="20" placeholder="输入标签名称">
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">取消</button>
-                <button type="button" class="btn btn-sm btn-primary" onclick="addTag()">添加</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="addTag()">保存</button>
             </div>
         </div>
     </div>
 </div>
 
+<div class="modal fade" id="parserConfigModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">配置备用播放线路</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label">备用线路 1 前缀</label>
+                    <input type="text" class="form-control" id="customLine1">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">备用线路 2 前缀</label>
+                    <input type="text" class="form-control" id="customLine2">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="saveParserConfig()">保存配置</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="videoAiModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title mb-1"><i class="bi bi-robot"></i> 视频 AI 助手</h5>
+                    <small class="text-muted">围绕当前视频内容、标签和笔记回答问题</small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="videoAiMessages" class="video-ai-messages border rounded p-3 bg-light"></div>
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <button type="button" class="btn btn-outline-primary btn-sm" onclick="requestVideoAiSummary()">生成摘要</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="requestVideoAiKeywords()">提取关键词</button>
+                </div>
+            </div>
+            <div class="modal-footer d-block">
+                <textarea id="videoAiQuestion" class="form-control mb-2" rows="3" placeholder="例如：帮我总结这个视频的核心知识点，或根据我的笔记查漏补缺"></textarea>
+                <div class="d-flex justify-content-between align-items-center">
+                    <small class="text-muted">`Ctrl+Enter` 发送</small>
+                    <button type="button" class="btn btn-primary" id="videoAiSendBtn" onclick="sendVideoAiQuestion()">发送</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="floating-pomodoro" id="floatingPomodoro">
+    <div class="card">
+        <div class="card-header d-flex align-items-center justify-content-between">
+            <div>
+                <div class="fw-semibold"><i class="bi bi-alarm"></i> 番茄钟</div>
+                <small class="text-white-50" id="floatingPomodoroState">未开始</small>
+            </div>
+            <button type="button" class="btn btn-sm btn-light" id="floatingPomodoroToggle">
+                <i class="bi bi-dash-lg"></i>
+            </button>
+        </div>
+        <div class="card-body floating-pomodoro-body">
+            <input type="text" class="form-control mb-3" id="floatingPomodoroTask" value="{{ video.title }} 学习" placeholder="输入专注任务">
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                <button type="button" class="btn btn-outline-primary btn-sm btn-duration active" data-duration="25">25 分钟</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm btn-duration" data-duration="45">45 分钟</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm btn-duration" data-duration="60">60 分钟</button>
+            </div>
+            <div class="text-center mb-2 floating-pomodoro-time" id="floatingPomodoroTime">25:00</div>
+            <div class="text-center text-muted small mb-3" id="floatingPomodoroMeta">围绕当前视频专注学习</div>
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-primary flex-fill" id="floatingPomodoroStart">开始</button>
+                <button type="button" class="btn btn-success flex-fill" id="floatingPomodoroComplete" disabled>完成</button>
+                <button type="button" class="btn btn-outline-danger flex-fill" id="floatingPomodoroInterrupt" disabled>中断</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/4.0.2/marked.min.js"></script>
 <script>
+const videoId = {{ video.id }};
+const videoUrl = {{ video.url|tojson }};
+const videoPlatform = {{ (video.platform or '')|tojson }};
+const initialProgressPercent = {{ (progress.progress_percent if progress else 0)|tojson }};
+let currentEpisodeUrl = null;
+let currentLine = 'recommended';
 let tagModal = null;
+let videoAiModal = null;
+let videoAiInitialized = false;
+let studySessionStarted = false;
+let studyHeartbeatTimer = null;
+let studyEndLocked = false;
+let floatingPomodoroDuration = 25;
+let floatingPomodoroSession = null;
+let floatingPomodoroTimer = null;
+let floatingPomodoroAutoCompleted = false;
+
+const defaultParserConfig = {
+    custom1: 'https://jx.jsonplayer.com/player/?url=',
+    custom2: 'https://jx.nnxv.cn/tv.php?url='
+};
+
+function showToast(message, type = 'info') {
+    const map = { success: 'success', danger: 'danger', warning: 'warning', info: 'primary' };
+    const toast = document.createElement('div');
+    toast.className = 'position-fixed top-0 end-0 p-3';
+    toast.style.zIndex = '1080';
+    toast.innerHTML = `<div class="toast show align-items-center text-bg-${map[type] || 'primary'} border-0"><div class="d-flex"><div class="toast-body">${message}</div><button type="button" class="btn-close btn-close-white me-2 m-auto" onclick="this.closest('.position-fixed').remove()"></button></div></div>`;
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 3000);
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+function formatPlainText(text) {
+    return escapeHtml(text || '').replace(/\n/g, '<br>');
+}
+
+function formatAssistantMarkdown(text) {
+    if (!window.marked) {
+        return formatPlainText(text);
+    }
+    return window.marked.parse(text || '', { breaks: true });
+}
+
+function scrollVideoAiToBottom() {
+    const container = document.getElementById('videoAiMessages');
+    if (container) {
+        container.scrollTop = container.scrollHeight;
+    }
+}
+
+function renderVideoAiContent(target, role, content) {
+    target.innerHTML = role === 'assistant' ? formatAssistantMarkdown(content) : formatPlainText(content);
+    scrollVideoAiToBottom();
+}
+
+function appendVideoAiMessage(role, content) {
+    const container = document.getElementById('videoAiMessages');
+    const item = document.createElement('div');
+    item.className = `d-flex mb-3 ${role === 'user' ? 'justify-content-end' : 'justify-content-start'}`;
+
+    const bubble = document.createElement('div');
+    bubble.className = `${role === 'user' ? 'bg-primary text-white' : 'bg-white border'} video-ai-bubble rounded-3 px-3 py-2`;
+
+    const label = document.createElement('div');
+    label.className = `small ${role === 'user' ? 'text-white-50' : 'text-muted'} mb-1`;
+    label.textContent = role === 'user' ? '?' : 'AI';
+
+    const body = document.createElement('div');
+    body.className = 'video-ai-content';
+    renderVideoAiContent(body, role, content);
+
+    bubble.appendChild(label);
+    bubble.appendChild(body);
+    item.appendChild(bubble);
+    container.appendChild(item);
+    scrollVideoAiToBottom();
+    return body;
+}
+
+function openVideoAiModal() {
+    if (!videoAiModal) {
+        videoAiModal = new bootstrap.Modal(document.getElementById('videoAiModal'));
+        document.getElementById('videoAiQuestion').addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' && event.ctrlKey) {
+                event.preventDefault();
+                sendVideoAiQuestion();
+            }
+        });
+    }
+    videoAiModal.show();
+    if (!videoAiInitialized) {
+        appendVideoAiMessage('assistant', '???????????????????????????????????????');
+        videoAiInitialized = true;
+    }
+}
+
+async function sendVideoAiQuestion() {
+    const input = document.getElementById('videoAiQuestion');
+    const sendBtn = document.getElementById('videoAiSendBtn');
+    const question = input.value.trim();
+    if (!question) return;
+
+    appendVideoAiMessage('user', question);
+    input.value = '';
+    sendBtn.disabled = true;
+    sendBtn.textContent = '???...';
+
+    const answerBody = appendVideoAiMessage('assistant', 'AI ????...');
+    let fullText = '';
+
+    try {
+        const params = new URLSearchParams({
+            question,
+            model: 'DeepSeek-V4-Flash'
+        });
+        const source = new EventSource(`/video/${videoId}/ai/ask-stream?${params.toString()}`);
+
+        await new Promise((resolve, reject) => {
+            source.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                if (data.error) {
+                    source.close();
+                    reject(new Error(data.error));
+                    return;
+                }
+                if (data.content) {
+                    fullText += data.content;
+                    renderVideoAiContent(answerBody, 'assistant', fullText);
+                }
+                if (data.done) {
+                    source.close();
+                    renderVideoAiContent(answerBody, 'assistant', fullText || data.answer || 'AI ??????');
+                    resolve();
+                }
+            };
+            source.onerror = () => {
+                source.close();
+                reject(new Error('??????'));
+            };
+        });
+    } catch (error) {
+        renderVideoAiContent(answerBody, 'assistant', `?????${error.message}`);
+    } finally {
+        sendBtn.disabled = false;
+        sendBtn.textContent = '??';
+    }
+}
+
+function requestVideoAiSummary() {
+    appendVideoAiMessage('user', '???????????');
+    const answerBody = appendVideoAiMessage('assistant', 'AI ??????...');
+    fetch(`/video/${videoId}/ai/summary`, { method: 'POST' })
+        .then((r) => r.json())
+        .then((data) => {
+            renderVideoAiContent(answerBody, 'assistant', data.success ? data.summary : (data.message || '??????'));
+        })
+        .catch((error) => {
+            renderVideoAiContent(answerBody, 'assistant', `?????${error.message}`);
+        });
+}
+
+function requestVideoAiKeywords() {
+    appendVideoAiMessage('user', '?????????????');
+    const answerBody = appendVideoAiMessage('assistant', 'AI ???????...');
+    fetch(`/video/${videoId}/ai/keywords`, { method: 'POST' })
+        .then((r) => r.json())
+        .then((data) => {
+            renderVideoAiContent(answerBody, 'assistant', data.success ? data.keywords : (data.message || '???????'));
+        })
+        .catch((error) => {
+            renderVideoAiContent(answerBody, 'assistant', `?????${error.message}`);
+        });
+}
+
+function getParserConfig() {
+    try {
+        return { ...defaultParserConfig, ...(JSON.parse(localStorage.getItem('videoParserConfig') || '{}')) };
+    } catch {
+        return { ...defaultParserConfig };
+    }
+}
+
+function loadParserConfigToForm() {
+    const config = getParserConfig();
+    document.getElementById('customLine1').value = config.custom1 || '';
+    document.getElementById('customLine2').value = config.custom2 || '';
+}
+
+function saveParserConfig() {
+    localStorage.setItem('videoParserConfig', JSON.stringify({
+        custom1: document.getElementById('customLine1').value.trim(),
+        custom2: document.getElementById('customLine2').value.trim()
+    }));
+    bootstrap.Modal.getInstance(document.getElementById('parserConfigModal')).hide();
+    showToast('?????????', 'success');
+}
+
+function buildRecommendedUrl(url) {
+    if (!url) return null;
+    const platform = (videoPlatform || '').toLowerCase();
+    if (platform.includes('bilibili') && (url.includes('bilibili.com') || url.includes('b23.tv'))) {
+        const bv = url.match(/BV[\w]+/);
+        const av = url.match(/av(\d+)/);
+        const page = (url.match(/[?&]p=(\d+)/) || [null, '1'])[1];
+        if (bv) return `https://player.bilibili.com/player.html?bvid=${bv[0]}&page=${page}&high_quality=1&danmaku=0`;
+        if (av) return `https://player.bilibili.com/player.html?aid=${av[1]}&page=${page}&high_quality=1&danmaku=0`;
+    }
+    if (platform.includes('youtube') && (url.includes('youtube.com') || url.includes('youtu.be'))) {
+        const match = url.match(/[?&]v=([^&]+)|youtu\.be\/([^?]+)/);
+        const vid = match ? (match[1] || match[2]) : null;
+        if (vid) return `https://www.youtube.com/embed/${vid}`;
+    }
+    return url.startsWith('http') ? url : null;
+}
+
+function switchPlayer(line, customUrl = null) {
+    currentLine = line;
+    const url = customUrl || currentEpisodeUrl || videoUrl;
+    const config = getParserConfig();
+    let targetUrl = null;
+
+    document.querySelectorAll('.player-btn').forEach((btn) => {
+        const active = btn.dataset.line === line;
+        btn.classList.toggle('btn-primary', active);
+        btn.classList.toggle('active', active);
+        btn.classList.toggle('btn-outline-secondary', !active);
+    });
+
+    if (line === 'recommended') targetUrl = buildRecommendedUrl(url);
+    if (line === 'raw') {
+        window.open(url, '_blank');
+        targetUrl = buildRecommendedUrl(url);
+    }
+    if (line === 'custom1' && config.custom1) targetUrl = config.custom1 + encodeURIComponent(url);
+    if (line === 'custom2' && config.custom2) targetUrl = config.custom2 + encodeURIComponent(url);
+
+    const player = document.getElementById('videoPlayer');
+    if (!targetUrl) {
+        player.innerHTML = `<div class="d-flex align-items-center justify-content-center text-white p-4"><div class="text-center"><i class="bi bi-exclamation-triangle" style="font-size: 3rem;"></i><p class="mt-3 mb-1">????????????????</p><a href="${url}" target="_blank" class="btn btn-light btn-sm mt-2">?????</a></div></div>`;
+        return;
+    }
+    player.innerHTML = `<iframe src="${targetUrl}" frameborder="0" allowfullscreen allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="no-referrer" style="width:100%;height:100%;background:#0f172a;"></iframe>`;
+}
+
+function getCurrentProgressPercent() {
+    const progressBar = document.querySelector('.progress-bar.bg-success');
+    if (progressBar?.style?.width) {
+        const parsed = Number.parseFloat(progressBar.style.width);
+        if (!Number.isNaN(parsed)) {
+            return parsed;
+        }
+    }
+
+    const episodeItems = Array.from(document.querySelectorAll('.episode-item'));
+    if (episodeItems.length > 0) {
+        const activeIndex = episodeItems.findIndex((item) => item.classList.contains('active'));
+        if (activeIndex >= 0) {
+            return Number((((activeIndex + 1) / episodeItems.length) * 100).toFixed(1));
+        }
+    }
+
+    return Number(initialProgressPercent || 0);
+}
+
+function postStudyEvent(action, payload = {}, keepalive = false) {
+    return fetch(`/video/${videoId}/${action}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        keepalive
+    });
+}
+
+async function startStudyTracking() {
+    if (studySessionStarted) return;
+    try {
+        await postStudyEvent('start-study');
+        studySessionStarted = true;
+        studyEndLocked = false;
+        if (studyHeartbeatTimer) clearInterval(studyHeartbeatTimer);
+        studyHeartbeatTimer = setInterval(() => {
+            if (document.visibilityState === 'visible') {
+                postStudyEvent('update-study').catch(() => {});
+            }
+        }, 60000);
+    } catch {
+    }
+}
+
+function endStudyTracking(keepalive = false) {
+    if (!studySessionStarted || studyEndLocked) return;
+    studyEndLocked = true;
+    studySessionStarted = false;
+    if (studyHeartbeatTimer) {
+        clearInterval(studyHeartbeatTimer);
+        studyHeartbeatTimer = null;
+    }
+    postStudyEvent('end-study', { progress: getCurrentProgressPercent() }, keepalive).catch(() => {});
+}
+
+function syncFloatingPomodoroDuration(duration) {
+    floatingPomodoroDuration = Number(duration) || 25;
+    document.querySelectorAll('.btn-duration').forEach((button) => {
+        const active = Number(button.dataset.duration) === floatingPomodoroDuration;
+        button.classList.toggle('btn-outline-primary', active);
+        button.classList.toggle('active', active);
+        button.classList.toggle('btn-outline-secondary', !active);
+    });
+    if (!floatingPomodoroSession) {
+        renderFloatingPomodoroTime(floatingPomodoroDuration * 60);
+    }
+}
+
+function renderFloatingPomodoroTime(totalSeconds) {
+    const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, '0');
+    const seconds = String(totalSeconds % 60).padStart(2, '0');
+    document.getElementById('floatingPomodoroTime').textContent = `${minutes}:${seconds}`;
+}
+
+function renderFloatingPomodoroIdle(message = '??????????') {
+    if (floatingPomodoroTimer) clearInterval(floatingPomodoroTimer);
+    floatingPomodoroTimer = null;
+    floatingPomodoroSession = null;
+    floatingPomodoroAutoCompleted = false;
+    document.getElementById('floatingPomodoroState').textContent = '???';
+    document.getElementById('floatingPomodoroMeta').textContent = message;
+    document.getElementById('floatingPomodoroStart').disabled = false;
+    document.getElementById('floatingPomodoroComplete').disabled = true;
+    document.getElementById('floatingPomodoroInterrupt').disabled = true;
+    renderFloatingPomodoroTime(floatingPomodoroDuration * 60);
+}
+
+function normalizePomodoroSession(session) {
+    if (!session) return null;
+    return {
+        ...session,
+        session_id: session.session_id || session.id
+    };
+}
+
+function parseSessionDate(value) {
+    if (!value) return null;
+    const parsed = new Date(String(value).replace(' ', 'T'));
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function updateFloatingPomodoroClock() {
+    if (!floatingPomodoroSession) {
+        renderFloatingPomodoroIdle();
+        return;
+    }
+
+    const startedAt = parseSessionDate(floatingPomodoroSession.started_at);
+    if (!startedAt) {
+        renderFloatingPomodoroIdle('???????');
+        return;
+    }
+
+    const endTime = startedAt.getTime() + (Number(floatingPomodoroSession.duration || floatingPomodoroDuration) * 60 * 1000);
+    const secondsLeft = Math.max(0, Math.floor((endTime - Date.now()) / 1000));
+    renderFloatingPomodoroTime(secondsLeft);
+    document.getElementById('floatingPomodoroState').textContent = '???';
+    document.getElementById('floatingPomodoroMeta').textContent = floatingPomodoroSession.task_name || '??????????';
+    document.getElementById('floatingPomodoroStart').disabled = true;
+    document.getElementById('floatingPomodoroComplete').disabled = false;
+    document.getElementById('floatingPomodoroInterrupt').disabled = false;
+
+    if (secondsLeft <= 0 && !floatingPomodoroAutoCompleted) {
+        floatingPomodoroAutoCompleted = true;
+        completeFloatingPomodoro();
+    }
+}
+
+function startFloatingPomodoroTicker() {
+    if (floatingPomodoroTimer) clearInterval(floatingPomodoroTimer);
+    updateFloatingPomodoroClock();
+    floatingPomodoroTimer = setInterval(updateFloatingPomodoroClock, 1000);
+}
+
+async function loadFloatingPomodoro() {
+    try {
+        const response = await fetch('/api/pomodoro/current');
+        const data = await response.json();
+        if (data.success && data.session) {
+            floatingPomodoroSession = normalizePomodoroSession(data.session);
+            syncFloatingPomodoroDuration(floatingPomodoroSession.duration || 25);
+            document.getElementById('floatingPomodoroTask').value = floatingPomodoroSession.task_name || document.getElementById('floatingPomodoroTask').value;
+            startFloatingPomodoroTicker();
+            return;
+        }
+    } catch {
+    }
+    renderFloatingPomodoroIdle();
+}
+
+async function startFloatingPomodoro() {
+    const taskName = document.getElementById('floatingPomodoroTask').value.trim() || '{{ video.title }} ??';
+    try {
+        const response = await fetch('/api/pomodoro/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                task_name: taskName,
+                task_type: 'custom',
+                duration: floatingPomodoroDuration,
+                white_noise: 'none'
+            })
+        });
+        const data = await response.json();
+        if (!response.ok || !data.success) {
+            showToast(data.message || '???????', 'danger');
+            return;
+        }
+        floatingPomodoroSession = normalizePomodoroSession(data);
+        floatingPomodoroAutoCompleted = false;
+        showToast('??????', 'success');
+        startFloatingPomodoroTicker();
+    } catch (error) {
+        showToast(error.message || '???????', 'danger');
+    }
+}
+
+async function completeFloatingPomodoro() {
+    if (!floatingPomodoroSession?.session_id) return;
+    try {
+        const response = await fetch(`/api/pomodoro/complete/${floatingPomodoroSession.session_id}`, { method: 'POST' });
+        const data = await response.json();
+        if (!response.ok || !data.success) {
+            showToast(data.message || '????', 'danger');
+            return;
+        }
+        showToast(data.message || '??????', 'success');
+        renderFloatingPomodoroIdle('???????');
+    } catch (error) {
+        showToast(error.message || '????', 'danger');
+    }
+}
+
+async function interruptFloatingPomodoro() {
+    if (!floatingPomodoroSession?.session_id) return;
+    try {
+        const response = await fetch(`/api/pomodoro/interrupt/${floatingPomodoroSession.session_id}`, { method: 'POST' });
+        const data = await response.json();
+        if (!response.ok || !data.success) {
+            showToast(data.message || '????', 'danger');
+            return;
+        }
+        showToast(data.message || '??????', 'warning');
+        renderFloatingPomodoroIdle('?????????');
+    } catch (error) {
+        showToast(error.message || '????', 'danger');
+    }
+}
+
+function toggleFloatingPomodoro() {
+    const panel = document.getElementById('floatingPomodoro');
+    const icon = document.querySelector('#floatingPomodoroToggle i');
+    panel.classList.toggle('collapsed');
+    const collapsed = panel.classList.contains('collapsed');
+    icon.className = collapsed ? 'bi bi-plus-lg' : 'bi bi-dash-lg';
+    localStorage.setItem('videoFloatingPomodoroCollapsed', collapsed ? '1' : '0');
+}
 
 function showAddTagModal() {
     if (!tagModal) tagModal = new bootstrap.Modal(document.getElementById('addTagModal'));
@@ -511,208 +838,110 @@ function showAddTagModal() {
 
 function addTag() {
     const tagName = document.getElementById('tagInput').value.trim();
-    if (!tagName) { alert('请输入标签名称'); return; }
-    if (tagName.length > 20) { alert('标签名称不能超过20个字符'); return; }
-    
+    if (!tagName) return;
     fetch(`/video/${videoId}/tag`, {
         method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({tag_name: tagName})
-    })
-    .then(res => res.json())
-    .then(data => {
-        if (data.success) {
-            document.getElementById('videoTags').insertAdjacentHTML('beforeend', `
-                <span class="badge bg-secondary tag-badge me-1 mb-1">
-                    <i class="bi bi-tag"></i> ${tagName}
-                    <i class="bi bi-x" onclick="removeTag(${data.tag_id}, this)" style="cursor: pointer;"></i>
-                </span>
-            `);
-            tagModal.hide();
-            showToast('标签添加成功', 'success');
-        } else {
-            alert('添加失败: ' + data.message);
-        }
-    })
-    .catch(err => alert('添加失败: ' + err));
-}
-
-function removeTag(tagId, element) {
-    if (!confirm('确定要删除这个标签吗?')) return;
-    fetch(`/video/${videoId}/tag/${tagId}`, { method: 'DELETE' })
-    .then(res => res.json())
-    .then(data => {
-        if (data.success) {
-            // 获取标签容器并移除
-            if (element) {
-                element.closest('.tag-badge').remove();
-            }
-            showToast('标签已删除', 'success');
-        } else {
-            alert('删除失败: ' + data.message);
-        }
-    })
-    .catch(err => alert('删除失败: ' + err));
-}
-
-function deleteVideo(videoId) {
-    if (confirm('确定要删除这个视频吗?此操作不可恢复!')) {
-        fetch(`/video/${videoId}/delete`, {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'}
-        })
-        .then(res => res.json())
-        .then(data => {
-            if (data.success) {
-                window.location.href = '/video';
-            } else {
-                alert('删除失败: ' + data.message);
-            }
-        })
-        .catch(err => alert('删除失败: ' + err));
-    }
-}
-
-// ========== 学习时间追踪 ==========
-let studySessionActive = false;
-let studyStartTime = null;
-let studyHeartbeatInterval = null;
-
-// 页面加载时开始学习会话
-window.addEventListener('load', function() {
-    startStudySession();
-});
-
-// 页面卸载时结束学习会话
-window.addEventListener('beforeunload', function() {
-    if (studySessionActive) {
-        endStudySession();
-    }
-});
-
-// 页面可见性变化时处理
-document.addEventListener('visibilitychange', function() {
-    if (document.hidden) {
-        // 页面隐藏,暂停心跳
-        if (studyHeartbeatInterval) {
-            clearInterval(studyHeartbeatInterval);
-            studyHeartbeatInterval = null;
-        }
-    } else {
-        // 页面可见,恢复心跳
-        if (studySessionActive && !studyHeartbeatInterval) {
-            startHeartbeat();
-        }
-    }
-});
-
-function startStudySession() {
-    const videoId = window.videoId;
-    
-    fetch(`/video/${videoId}/start-study`, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'}
-    })
-    .then(res => res.json())
-    .then(data => {
-        if (data.success) {
-            studySessionActive = true;
-            studyStartTime = new Date();
-            
-            // 开始心跳(每30秒更新一次)
-            startHeartbeat();
-            
-            // 显示提示(可选)
-            showStudyNotification('开始学习', 'success');
-        }
-    })
-    .catch(err => {
-        console.error('启动学习会话失败:', err);
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tag_name: tagName })
+    }).then((r) => r.json()).then((data) => {
+        if (!data.success) return showToast(data.message || '??????', 'danger');
+        document.getElementById('videoTags').insertAdjacentHTML('beforeend', `<span class="badge bg-secondary me-1 mb-1">${tagName}<i class="bi bi-x ms-1" style="cursor:pointer;" onclick="removeTag(${data.tag_id}, this)"></i></span>`);
+        tagModal.hide();
+        showToast('??????', 'success');
     });
 }
 
-function startHeartbeat() {
-    studyHeartbeatInterval = setInterval(() => {
-        const videoId = window.videoId;
-        
-        fetch(`/video/${videoId}/update-study`, {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'}
-        })
-        .then(res => res.json())
-        .then(data => {
-            if (data.restarted) {
-                // Session restarted
-            }
-        })
-        .catch(err => {
-            console.error('更新学习会话失败:', err);
+function removeTag(tagId, el) {
+    fetch(`/video/${videoId}/tag/${tagId}`, { method: 'DELETE' })
+        .then((r) => r.json())
+        .then((data) => {
+            if (!data.success) return showToast(data.message || '????', 'danger');
+            el.closest('.badge').remove();
+            showToast('?????', 'success');
         });
-    }, 30000); // 30秒
 }
 
-function endStudySession() {
-    if (!studySessionActive) return;
-    
-    const videoId = window.videoId;
-    
-    // 使用 sendBeacon 确保请求在页面卸载时也能发送
-    const data = JSON.stringify({ progress: 0 });
-    const blob = new Blob([data], { type: 'application/json' });
-    
-    navigator.sendBeacon(`/video/${videoId}/end-study`, blob);
-    
-    // 清理
-    studySessionActive = false;
-    if (studyHeartbeatInterval) {
-        clearInterval(studyHeartbeatInterval);
-        studyHeartbeatInterval = null;
-    }
+function deleteVideo(id) {
+    if (!confirm('???????????')) return;
+    fetch(`/video/${id}/delete`, { method: 'POST', headers: { 'Content-Type': 'application/json' } })
+        .then((r) => r.json())
+        .then((data) => data.success ? (window.location.href = '{{ url_for("video.index") }}') : showToast(data.message || '????', 'danger'));
 }
 
-function showStudyNotification(message, type = 'info') {
-    // 创建通知元素
-    const notification = document.createElement('div');
-    notification.className = `alert alert-${type} alert-dismissible fade show position-fixed`;
-    notification.style.cssText = 'top: 80px; right: 20px; z-index: 9999; min-width: 250px;';
-    notification.innerHTML = `
-        <i class="bi bi-clock-history"></i> ${message}
-        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-    `;
-    
-    document.body.appendChild(notification);
-    
-    // 3秒后自动消失
-    setTimeout(() => {
-        notification.remove();
-    }, 3000);
+function bindExistingBook() {
+    const bookId = document.getElementById('existingBookId').value;
+    if (!bookId) return showToast('??????', 'warning');
+    fetch(`/video/${videoId}/bind-book`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'existing', book_id: bookId })
+    }).then((r) => r.json()).then((data) => {
+        if (!data.success) return showToast(data.message || '????', 'danger');
+        showToast('??????', 'success');
+        location.reload();
+    });
 }
 
-// 手动结束学习按钮(可选)
-function manualEndStudy() {
-    if (studySessionActive) {
-        const videoId = window.videoId;
-        
-        fetch(`/video/${videoId}/end-study`, {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ progress: 0 })
+function bindNewBook() {
+    fetch(`/video/${videoId}/bind-book`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            mode: 'new',
+            title: document.getElementById('newBookTitle').value.trim(),
+            author: document.getElementById('newBookAuthor').value.trim(),
+            total_pages: document.getElementById('newBookPages').value || 0,
+            description: document.getElementById('newBookDescription').value.trim()
         })
-        .then(res => res.json())
-        .then(data => {
-            if (data.success) {
-                showStudyNotification(data.message, 'success');
-                studySessionActive = false;
-                if (studyHeartbeatInterval) {
-                    clearInterval(studyHeartbeatInterval);
-                    studyHeartbeatInterval = null;
-                }
-            }
-        })
-        .catch(err => {
-            console.error('结束学习会话失败:', err);
-        });
-    }
+    }).then((r) => r.json()).then((data) => {
+        if (!data.success) return showToast(data.message || '???????', 'danger');
+        showToast('?????????', 'success');
+        location.reload();
+    });
 }
+
+document.querySelectorAll('.player-btn').forEach((btn) => btn.addEventListener('click', () => switchPlayer(btn.dataset.line)));
+document.querySelectorAll('.episode-item').forEach((item) => item.addEventListener('click', () => {
+    document.querySelectorAll('.episode-item').forEach((btn) => btn.classList.remove('active'));
+    item.classList.add('active');
+    currentEpisodeUrl = item.dataset.episodeUrl;
+    switchPlayer(currentLine, currentEpisodeUrl);
+}));
+
+document.addEventListener('DOMContentLoaded', () => {
+    if (window.marked) {
+        window.marked.setOptions({ breaks: true, gfm: true });
+    }
+
+    loadParserConfigToForm();
+    const firstEpisode = document.querySelector('.episode-item');
+    if (firstEpisode) currentEpisodeUrl = firstEpisode.dataset.episodeUrl;
+    switchPlayer('recommended', currentEpisodeUrl || videoUrl);
+    startStudyTracking();
+    loadFloatingPomodoro();
+
+    document.querySelectorAll('.btn-duration').forEach((button) => {
+        button.addEventListener('click', () => syncFloatingPomodoroDuration(button.dataset.duration));
+    });
+    document.getElementById('floatingPomodoroStart').addEventListener('click', startFloatingPomodoro);
+    document.getElementById('floatingPomodoroComplete').addEventListener('click', completeFloatingPomodoro);
+    document.getElementById('floatingPomodoroInterrupt').addEventListener('click', interruptFloatingPomodoro);
+    document.getElementById('floatingPomodoroToggle').addEventListener('click', toggleFloatingPomodoro);
+
+    if (localStorage.getItem('videoFloatingPomodoroCollapsed') === '1') {
+        toggleFloatingPomodoro();
+    }
+});
+
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+        postStudyEvent('update-study').catch(() => {});
+        return;
+    }
+    startStudyTracking();
+});
+
+window.addEventListener('pagehide', () => endStudyTracking(true));
+window.addEventListener('beforeunload', () => endStudyTracking(true));
 </script>
 {% endblock %}

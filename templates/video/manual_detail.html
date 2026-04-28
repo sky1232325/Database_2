@@ -1,0 +1,505 @@
+{% extends "base.html" %}
+
+{% block title %}{{ video.title }} - 手动课程 - {{ app_name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .video-ai-modal .modal-content {
+        min-height: 70vh;
+    }
+
+    .video-ai-messages {
+        min-height: 340px;
+        max-height: 52vh;
+        overflow-y: auto;
+    }
+
+    .video-ai-bubble {
+        max-width: 85%;
+    }
+
+    .video-ai-content p:last-child,
+    .video-ai-content ul:last-child,
+    .video-ai-content ol:last-child,
+    .video-ai-content pre:last-child {
+        margin-bottom: 0;
+    }
+
+    .video-ai-content pre {
+        margin: 0.75rem 0;
+        padding: 0.85rem 1rem;
+        border-radius: 12px;
+        background: #0f172a;
+        color: #e2e8f0;
+        overflow-x: auto;
+    }
+
+    .video-ai-content code {
+        padding: 0.12rem 0.35rem;
+        border-radius: 6px;
+        background: rgba(15, 23, 42, 0.08);
+        color: #b42318;
+    }
+
+    .video-ai-content pre code {
+        padding: 0;
+        background: transparent;
+        color: inherit;
+    }
+
+    .video-ai-content ul,
+    .video-ai-content ol {
+        padding-left: 1.2rem;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+{% set total_pages = video.course_total_pages or 0 %}
+{% set completed_pages = video.course_completed_pages or 0 %}
+{% set page_percent = ((completed_pages / total_pages) * 100) if total_pages else 0 %}
+
+<div class="row g-4 mt-1">
+    <div class="col-lg-8">
+        <div class="card mb-3 border-0 shadow-sm">
+            <div class="card-body p-4">
+                <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+                    <div>
+                        <span class="badge bg-dark mb-2">手动课程</span>
+                        <h2 class="mb-2">{{ video.title }}</h2>
+                        {% if video.description %}
+                        <p class="text-muted mb-0">{{ video.description }}</p>
+                        {% endif %}
+                    </div>
+                    <div class="text-end">
+                        <div class="display-6 fw-bold text-primary">{{ completed_pages }}/{{ total_pages if total_pages else '-' }}</div>
+                        <small class="text-muted">页数进度</small>
+                    </div>
+                </div>
+
+                <div class="progress mb-3" style="height: 12px;">
+                    <div class="progress-bar" id="courseProgressBar" style="width: {{ page_percent }}%"></div>
+                </div>
+
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-4">
+                        <label class="form-label">总页数</label>
+                        <input type="number" min="0" class="form-control" id="totalPagesInput" value="{{ total_pages }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">已完成页数</label>
+                        <input type="number" min="0" class="form-control" id="completedPagesInput" value="{{ completed_pages }}">
+                    </div>
+                    <div class="col-md-4">
+                        <button class="btn btn-primary w-100" onclick="updateCourseProgress()">保存进度</button>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <button class="btn btn-outline-primary btn-sm" onclick="quickAddPages(1)">+1 页</button>
+                    <button class="btn btn-outline-primary btn-sm" onclick="quickAddPages(5)">+5 页</button>
+                    <button class="btn btn-outline-primary btn-sm" onclick="quickAddPages(10)">+10 页</button>
+                    <a href="{{ url_for('note.create', video_id=video.id) }}" class="btn btn-outline-secondary btn-sm">记笔记</a>
+                    <button type="button" class="btn btn-outline-success btn-sm" onclick="openVideoAiModal()">AI 助手</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="bi bi-book"></i> 教材/书籍</h5>
+            </div>
+            <div class="card-body">
+                {% if video.book_title %}
+                <div class="alert alert-light border">
+                    <div class="fw-semibold">{{ video.book_title }}</div>
+                    <div class="small text-muted">
+                        {% if video.book_author %}作者：{{ video.book_author }}{% endif %}
+                        {% if video.book_total_pages %}<span class="ms-2">总页数：{{ video.book_total_pages }}</span>{% endif %}
+                    </div>
+                    {% if video.book_description %}
+                    <div class="small text-muted mt-2">{{ video.book_description }}</div>
+                    {% endif %}
+                </div>
+                {% else %}
+                <p class="text-muted">当前还没有绑定书籍，可以绑定一本教材方便和页数进度联动。</p>
+                {% endif %}
+
+                <div class="row g-3">
+                    <div class="col-lg-6">
+                        <label class="form-label">绑定已有书籍</label>
+                        <div class="input-group">
+                            <select class="form-select" id="existingBookId">
+                                <option value="">请选择书籍</option>
+                                {% for book in books %}
+                                <option value="{{ book.id }}">{{ book.title }}{% if book.author %} / {{ book.author }}{% endif %}</option>
+                                {% endfor %}
+                            </select>
+                            <button class="btn btn-outline-primary" type="button" onclick="bindExistingBook()">绑定</button>
+                        </div>
+                    </div>
+                    <div class="col-lg-6">
+                        <label class="form-label">新建并绑定书籍</label>
+                        <input class="form-control mb-2" id="newBookTitle" placeholder="书籍名称">
+                        <input class="form-control mb-2" id="newBookAuthor" placeholder="作者，可选">
+                        <input class="form-control mb-2" id="newBookPages" type="number" min="0" placeholder="总页数">
+                        <textarea class="form-control mb-2" id="newBookDescription" rows="3" placeholder="书籍说明，可选"></textarea>
+                        <button class="btn btn-primary" type="button" onclick="bindNewBook()">创建并绑定</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="bi bi-tags"></i> 标签</h5>
+            </div>
+            <div class="card-body">
+                <div id="videoTags" class="d-inline-block me-2">
+                    {% for tag in tags %}
+                    <span class="badge bg-secondary me-1 mb-1">
+                        {{ tag.name }}
+                        <i class="bi bi-x ms-1" style="cursor: pointer;" onclick="removeTag({{ tag.id }}, this)"></i>
+                    </span>
+                    {% endfor %}
+                </div>
+                <button class="btn btn-sm btn-outline-primary" onclick="showAddTagModal()">添加标签</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card mb-3">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="bi bi-lightbulb"></i> 手动课程说明</h5>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted mb-2">手动课程不显示视频播放器，界面只保留学习推进需要的内容。</p>
+                <p class="small text-muted mb-2">适合教材、讲义、题册、网课配套讲义等场景。</p>
+                <p class="small text-muted mb-0">如果这门课程同时有视频资源，可以在视频详情页绑定同一本书。</p>
+            </div>
+        </div>
+
+        {% if notes %}
+        <div class="card">
+            <div class="card-header bg-white">
+                <h5 class="mb-0"><i class="bi bi-journal-text"></i> 最近笔记</h5>
+            </div>
+            <div class="list-group list-group-flush">
+                {% for note in notes[:5] %}
+                <a href="{{ url_for('note.detail', id=note.id) }}" class="list-group-item list-group-item-action">
+                    <div class="fw-semibold text-truncate">{{ note.title }}</div>
+                    <small class="text-muted">{{ note.created_at.strftime('%Y-%m-%d %H:%M') }}</small>
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="modal fade" id="addTagModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content video-ai-modal">
+            <div class="modal-header">
+                <h5 class="modal-title">添加标签</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="text" id="tagInput" class="form-control" maxlength="20" placeholder="输入标签名称">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="addTag()">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="videoAiModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title mb-1"><i class="bi bi-robot"></i> 课程 AI 助手</h5>
+                    <small class="text-muted">围绕当前课程、页数进度和笔记给出建议</small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="videoAiMessages" class="video-ai-messages border rounded p-3 bg-light"></div>
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <button type="button" class="btn btn-outline-primary btn-sm" onclick="requestVideoAiSummary()">总结课程现状</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="requestVideoAiKeywords()">提取关键词</button>
+                </div>
+            </div>
+            <div class="modal-footer d-block">
+                <textarea id="videoAiQuestion" class="form-control mb-2" rows="3" placeholder="例如：根据当前完成页数安排接下来 3 天学习，或帮我梳理这门课程的重点"></textarea>
+                <div class="d-flex justify-content-between align-items-center">
+                    <small class="text-muted">`Ctrl+Enter` 发送</small>
+                    <button type="button" class="btn btn-primary" id="videoAiSendBtn" onclick="sendVideoAiQuestion()">发送</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/4.0.2/marked.min.js"></script>
+<script>
+const videoId = {{ video.id }};
+let tagModal = null;
+let videoAiModal = null;
+let videoAiInitialized = false;
+
+function showToast(message, type = 'info') {
+    const map = { success: 'success', danger: 'danger', warning: 'warning', info: 'primary' };
+    const toast = document.createElement('div');
+    toast.className = 'position-fixed top-0 end-0 p-3';
+    toast.style.zIndex = '1080';
+    toast.innerHTML = `<div class="toast show align-items-center text-bg-${map[type] || 'primary'} border-0"><div class="d-flex"><div class="toast-body">${message}</div><button type="button" class="btn-close btn-close-white me-2 m-auto" onclick="this.closest('.position-fixed').remove()"></button></div></div>`;
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 3000);
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+function formatPlainText(text) {
+    return escapeHtml(text || '').replace(/\n/g, '<br>');
+}
+
+function formatAssistantMarkdown(text) {
+    if (!window.marked) {
+        return formatPlainText(text);
+    }
+    return window.marked.parse(text || '', { breaks: true });
+}
+
+function scrollVideoAiToBottom() {
+    const container = document.getElementById('videoAiMessages');
+    if (container) {
+        container.scrollTop = container.scrollHeight;
+    }
+}
+
+function renderVideoAiContent(target, role, content) {
+    target.innerHTML = role === 'assistant' ? formatAssistantMarkdown(content) : formatPlainText(content);
+    scrollVideoAiToBottom();
+}
+
+function appendVideoAiMessage(role, content) {
+    const container = document.getElementById('videoAiMessages');
+    const item = document.createElement('div');
+    item.className = `d-flex mb-3 ${role === 'user' ? 'justify-content-end' : 'justify-content-start'}`;
+
+    const bubble = document.createElement('div');
+    bubble.className = `${role === 'user' ? 'bg-primary text-white' : 'bg-white border'} video-ai-bubble rounded-3 px-3 py-2`;
+
+    const label = document.createElement('div');
+    label.className = `small ${role === 'user' ? 'text-white-50' : 'text-muted'} mb-1`;
+    label.textContent = role === 'user' ? '?' : 'AI';
+
+    const body = document.createElement('div');
+    body.className = 'video-ai-content';
+    renderVideoAiContent(body, role, content);
+
+    bubble.appendChild(label);
+    bubble.appendChild(body);
+    item.appendChild(bubble);
+    container.appendChild(item);
+    scrollVideoAiToBottom();
+    return body;
+}
+
+function openVideoAiModal() {
+    if (!videoAiModal) {
+        videoAiModal = new bootstrap.Modal(document.getElementById('videoAiModal'));
+        document.getElementById('videoAiQuestion').addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' && event.ctrlKey) {
+                event.preventDefault();
+                sendVideoAiQuestion();
+            }
+        });
+    }
+    videoAiModal.show();
+    if (!videoAiInitialized) {
+        appendVideoAiMessage('assistant', '????????????????????????????');
+        videoAiInitialized = true;
+    }
+}
+
+async function sendVideoAiQuestion() {
+    const input = document.getElementById('videoAiQuestion');
+    const sendBtn = document.getElementById('videoAiSendBtn');
+    const question = input.value.trim();
+    if (!question) return;
+
+    appendVideoAiMessage('user', question);
+    input.value = '';
+    sendBtn.disabled = true;
+    sendBtn.textContent = '???...';
+
+    const answerBody = appendVideoAiMessage('assistant', 'AI ????...');
+    let fullText = '';
+
+    try {
+        const params = new URLSearchParams({
+            question,
+            model: 'DeepSeek-V4-Flash'
+        });
+        const source = new EventSource(`/video/${videoId}/ai/ask-stream?${params.toString()}`);
+
+        await new Promise((resolve, reject) => {
+            source.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                if (data.error) {
+                    source.close();
+                    reject(new Error(data.error));
+                    return;
+                }
+                if (data.content) {
+                    fullText += data.content;
+                    renderVideoAiContent(answerBody, 'assistant', fullText);
+                }
+                if (data.done) {
+                    source.close();
+                    renderVideoAiContent(answerBody, 'assistant', fullText || data.answer || 'AI ??????');
+                    resolve();
+                }
+            };
+            source.onerror = () => {
+                source.close();
+                reject(new Error('??????'));
+            };
+        });
+    } catch (error) {
+        renderVideoAiContent(answerBody, 'assistant', `?????${error.message}`);
+    } finally {
+        sendBtn.disabled = false;
+        sendBtn.textContent = '??';
+    }
+}
+
+function requestVideoAiSummary() {
+    appendVideoAiMessage('user', '???????????');
+    const answerBody = appendVideoAiMessage('assistant', 'AI ??????...');
+    fetch(`/video/${videoId}/ai/summary`, { method: 'POST' })
+        .then((r) => r.json())
+        .then((data) => {
+            renderVideoAiContent(answerBody, 'assistant', data.success ? data.summary : (data.message || '??????'));
+        })
+        .catch((error) => {
+            renderVideoAiContent(answerBody, 'assistant', `?????${error.message}`);
+        });
+}
+
+function requestVideoAiKeywords() {
+    appendVideoAiMessage('user', '????????????');
+    const answerBody = appendVideoAiMessage('assistant', 'AI ???????...');
+    fetch(`/video/${videoId}/ai/keywords`, { method: 'POST' })
+        .then((r) => r.json())
+        .then((data) => {
+            renderVideoAiContent(answerBody, 'assistant', data.success ? data.keywords : (data.message || '???????'));
+        })
+        .catch((error) => {
+            renderVideoAiContent(answerBody, 'assistant', `?????${error.message}`);
+        });
+}
+
+function updateCourseProgress() {
+    const totalPages = Number(document.getElementById('totalPagesInput').value || 0);
+    const completedPages = Number(document.getElementById('completedPagesInput').value || 0);
+    fetch(`/video/${videoId}/course-progress`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ total_pages: totalPages, completed_pages: completedPages })
+    }).then((r) => r.json()).then((data) => {
+        if (!data.success) return showToast(data.message || '????', 'danger');
+        document.getElementById('courseProgressBar').style.width = `${data.progress_percent}%`;
+        document.getElementById('totalPagesInput').value = data.total_pages;
+        document.getElementById('completedPagesInput').value = data.completed_pages;
+        showToast('???????', 'success');
+    });
+}
+
+function quickAddPages(step) {
+    const input = document.getElementById('completedPagesInput');
+    input.value = Number(input.value || 0) + step;
+    updateCourseProgress();
+}
+
+function bindExistingBook() {
+    const bookId = document.getElementById('existingBookId').value;
+    if (!bookId) return showToast('??????', 'warning');
+    fetch(`/video/${videoId}/bind-book`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'existing', book_id: bookId })
+    }).then((r) => r.json()).then((data) => {
+        if (!data.success) return showToast(data.message || '????', 'danger');
+        showToast('??????', 'success');
+        location.reload();
+    });
+}
+
+function bindNewBook() {
+    fetch(`/video/${videoId}/bind-book`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            mode: 'new',
+            title: document.getElementById('newBookTitle').value.trim(),
+            author: document.getElementById('newBookAuthor').value.trim(),
+            total_pages: document.getElementById('newBookPages').value || 0,
+            description: document.getElementById('newBookDescription').value.trim()
+        })
+    }).then((r) => r.json()).then((data) => {
+        if (!data.success) return showToast(data.message || '???????', 'danger');
+        showToast('?????????', 'success');
+        location.reload();
+    });
+}
+
+function showAddTagModal() {
+    if (!tagModal) tagModal = new bootstrap.Modal(document.getElementById('addTagModal'));
+    document.getElementById('tagInput').value = '';
+    tagModal.show();
+}
+
+function addTag() {
+    const tagName = document.getElementById('tagInput').value.trim();
+    if (!tagName) return;
+    fetch(`/video/${videoId}/tag`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tag_name: tagName })
+    }).then((r) => r.json()).then((data) => {
+        if (!data.success) return showToast(data.message || '??????', 'danger');
+        document.getElementById('videoTags').insertAdjacentHTML('beforeend', `<span class="badge bg-secondary me-1 mb-1">${tagName}<i class="bi bi-x ms-1" style="cursor:pointer;" onclick="removeTag(${data.tag_id}, this)"></i></span>`);
+        tagModal.hide();
+        showToast('??????', 'success');
+    });
+}
+
+function removeTag(tagId, el) {
+    fetch(`/video/${videoId}/tag/${tagId}`, { method: 'DELETE' })
+        .then((r) => r.json())
+        .then((data) => {
+            if (!data.success) return showToast(data.message || '????', 'danger');
+            el.closest('.badge').remove();
+            showToast('?????', 'success');
+        });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    if (window.marked) {
+        window.marked.setOptions({ breaks: true, gfm: true });
+    }
+});
+</script>
+{% endblock %}

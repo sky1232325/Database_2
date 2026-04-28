@@ -211,11 +211,8 @@ class BilibiliService:
             bv_id = bv_match.group(0)
             base_url = f"https://www.bilibili.com/video/{bv_id}"
             
-            # 优先从B站API获取封面与准确的标题/分P信息
+            # 优先从B站API获取完整的导入信息，避免依赖 yt-dlp 触发 412
             view_data = self._get_view_from_bilibili_api(bv_id)
-            cover_url = ''
-            api_title = None
-            api_pages = []
             if view_data:
                 cover_url = view_data.get('pic') or ''
                 # 统一 https
@@ -223,10 +220,37 @@ class BilibiliService:
                     cover_url = 'https:' + cover_url
                 elif cover_url.startswith('http://'):
                     cover_url = cover_url.replace('http://', 'https://')
-                api_title = view_data.get('title')
+                api_title = view_data.get('title') or '未知标题'
+                api_desc = view_data.get('desc', '')
                 api_pages = view_data.get('pages') or []
-            if not cover_url:
-                cover_url = self._get_cover_from_bilibili_api(bv_id)
+
+                if api_pages:
+                    episodes = []
+                    for idx, page in enumerate(api_pages, 1):
+                        episode_number = page.get('page') or idx
+                        raw_title = page.get('part') or f'P{episode_number}'
+                        episode_title = self._clean_episode_title(raw_title, episode_number, api_title)
+                        episodes.append({
+                            'episode_number': episode_number,
+                            'title': episode_title,
+                            'url': f"{base_url}?p={episode_number}",
+                            'duration': page.get('duration', 0) or 0,
+                            'thumbnail': cover_url,
+                        })
+
+                    return {
+                        'title': api_title,
+                        'description': api_desc,
+                        'cover': cover_url,
+                        'url': base_url,
+                        'platform': 'bilibili',
+                        'duration': view_data.get('duration', 0) or sum(ep['duration'] for ep in episodes),
+                        'is_series': len(episodes) > 1,
+                        'total_episodes': len(episodes),
+                        'episodes': episodes,
+                    }
+
+            cover_url = self._get_cover_from_bilibili_api(bv_id)
             
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 # 提取基本信息和播放列表
@@ -238,7 +262,7 @@ class BilibiliService:
                 
                 # 基本信息（标题优先使用 API 的准确标题）
                 video_info = {
-                    'title': api_title or info.get('title', '未知标题'),
+                    'title': view_data.get('title') if view_data else info.get('title', '未知标题'),
                     'description': info.get('description', ''),
                     'cover': cover_url,
                     'url': base_url,
@@ -254,7 +278,7 @@ class BilibiliService:
                     video_info['is_series'] = True
                     video_info['total_episodes'] = len(info['entries'])
                     
-                    print(f"📺 检测到 {len(info['entries'])} 个分P，正在提取...")
+                    print(f"检测到 {len(info['entries'])} 个分P，正在提取...")
                     
                     for idx, entry in enumerate(info['entries'], 1):
                         # 构建正确的URL (带?p=N参数)
@@ -292,9 +316,9 @@ class BilibiliService:
                         
                         # 每10集显示一次进度
                         if idx % 10 == 0 or idx == len(info['entries']):
-                            print(f"  ⏳ 进度: {idx}/{len(info['entries'])} 集")
+                            print(f"  进度: {idx}/{len(info['entries'])} 集")
                     
-                    print(f"✅ 完成! 共 {len(info['entries'])} 集")
+                    print(f"完成，共 {len(info['entries'])} 集")
                     
                     # 计算总时长
                     video_info['duration'] = sum(ep['duration'] for ep in video_info['episodes'] if ep['duration'])

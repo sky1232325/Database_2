@@ -1,0 +1,66 @@
+services:
+  db:
+    image: mysql:8.0
+    container_name: learning_partner_db
+    restart: unless-stopped
+    command:
+      - --default-authentication-plugin=mysql_native_password
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    environment:
+      TZ: ${DOCKER_TZ:-Asia/Shanghai}
+      MYSQL_ROOT_PASSWORD: ${DOCKER_MYSQL_ROOT_PASSWORD:-change-this-root-password}
+      MYSQL_DATABASE: ${DOCKER_MYSQL_DATABASE:-learning_partner}
+      MYSQL_USER: ${DOCKER_MYSQL_USER:-learning_user}
+      MYSQL_PASSWORD: ${DOCKER_MYSQL_PASSWORD:-change-this-db-password}
+    ports:
+      - "${DOCKER_MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database_schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: learning_partner_web
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TZ: ${DOCKER_TZ:-Asia/Shanghai}
+      SECRET_KEY: ${DOCKER_SECRET_KEY:-dev-secret-key-change-this-in-production}
+      FLASK_DEBUG: ${DOCKER_FLASK_DEBUG:-0}
+      MYSQL_HOST: db
+      MYSQL_USER: ${DOCKER_MYSQL_USER:-learning_user}
+      MYSQL_PASSWORD: ${DOCKER_MYSQL_PASSWORD:-change-this-db-password}
+      MYSQL_DB: ${DOCKER_MYSQL_DATABASE:-learning_partner}
+      APP_NAME: ${DOCKER_APP_NAME:-智能学习伙伴系统}
+      APP_VERSION: ${DOCKER_APP_VERSION:-1.0.0}
+      BILIBILI_USE_FAST_MODE: ${DOCKER_BILIBILI_USE_FAST_MODE:-1}
+      GITEE_AI_API_KEY: ${DOCKER_GITEE_AI_API_KEY:-}
+      GITEE_AI_API_KEYS: ${DOCKER_GITEE_AI_API_KEYS:-}
+      GITEE_AI_BASE_URL: ${DOCKER_GITEE_AI_BASE_URL:-https://ai.gitee.com/v1}
+      AI_MODEL: ${DOCKER_AI_MODEL:-DeepSeek-V4-Flash}
+      OPENAI_API_KEY: ${DOCKER_OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${DOCKER_OPENAI_BASE_URL:-https://api.openai.com/v1}
+      PORT: 8080
+      GUNICORN_WORKERS: ${DOCKER_GUNICORN_WORKERS:-2}
+      GUNICORN_THREADS: ${DOCKER_GUNICORN_THREADS:-2}
+      GUNICORN_TIMEOUT: ${DOCKER_GUNICORN_TIMEOUT:-120}
+    ports:
+      - "${DOCKER_APP_PORT:-8080}:8080"
+    volumes:
+      - ./uploads:/app/uploads
+      - ./downloads:/app/downloads
+      - ./static/thumbnails:/app/static/thumbnails
+
+volumes:
+  mysql_data:

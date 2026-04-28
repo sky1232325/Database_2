@@ -90,7 +90,7 @@ def token_required(f):
             db = get_db()
             cursor = db.cursor()
             cursor.execute(
-                "SELECT * FROM users WHERE id = %s AND is_active = TRUE",
+                "SELECT * FROM users WHERE id = %s",
                 (current_user_id,)
             )
             user = cursor.fetchone()

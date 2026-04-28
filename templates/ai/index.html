@@ -1,386 +1,214 @@
 {% extends "base.html" %}
 
-{% block title %}AI学习助手 - {{ app_name }}{% endblock %}
+{% block title %}AI 助手 - {{ app_name }}{% endblock %}
 
 {% block extra_css %}
 <style>
-    /* 紧凑布局 - 减少各种间距 */
-    #chatArea {
-        height: calc(100vh - 320px); /* 根据视口高度自适应 */
-        min-height: 400px;
+    .ai-page .chat-shell {
+        min-height: 72vh;
+    }
+
+    .ai-page .chat-area {
+        height: calc(72vh - 150px);
+        min-height: 420px;
         overflow-y: auto;
-        border: 1px solid #dee2e6;
-        border-radius: 8px;
-        padding: 15px;
-        background: linear-gradient(to bottom, #f8f9fa 0%, #ffffff 100%);
+        background: linear-gradient(180deg, #f8fbff 0%, #ffffff 100%);
     }
-    
-    .message {
-        margin-bottom: 12px;
-        animation: slideIn 0.2s ease-out;
-    }
-    
-    @keyframes slideIn {
-        from {
-            opacity: 0;
-            transform: translateY(5px);
-        }
-        to {
-            opacity: 1;
-            transform: translateY(0);
-        }
-    }
-    
-    .message-user {
-        text-align: right;
-    }
-    
-    .message-assistant {
+
+    .ai-page .mode-btn {
         text-align: left;
-    }
-    
-    .message-bubble {
-        display: inline-block;
-        max-width: 75%;
-        padding: 10px 14px;
-        border-radius: 12px;
-        word-wrap: break-word;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-    }
-    
-    .message-user .message-bubble {
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        color: white;
-        border-bottom-right-radius: 4px;
-    }
-    
-    .message-assistant .message-bubble {
-        background: white;
-        color: #333;
-        border: 1px solid #e0e0e0;
-        border-bottom-left-radius: 4px;
-    }
-    
-    .message-error .message-bubble {
-        background: #fee;
-        color: #c33;
-        border: 1px solid #fcc;
-    }
-    
-    .typing-indicator {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        padding: 10px 14px;
-        background: white;
-        border-radius: 12px;
-        border: 1px solid #e0e0e0;
-    }
-    
-    .typing-dot {
-        width: 6px;
-        height: 6px;
-        background: #999;
-        border-radius: 50%;
-        animation: typing 1.4s infinite;
-    }
-    
-    .typing-dot:nth-child(2) {
-        animation-delay: 0.2s;
-    }
-    
-    .typing-dot:nth-child(3) {
-        animation-delay: 0.4s;
-    }
-    
-    @keyframes typing {
-        0%, 60%, 100% {
-            transform: translateY(0);
-        }
-        30% {
-            transform: translateY(-6px);
-        }
-    }
-    
-    .function-btn {
-        transition: all 0.2s ease;
-        padding: 8px 12px !important;
-    }
-    
-    .function-btn:hover {
-        transform: translateX(3px);
-        background-color: #f8f9fa;
-    }
-    
-    .function-btn.active {
-        background-color: #e7f3ff;
-        border-left: 3px solid #007bff;
-    }
-    
-    .function-btn small {
-        font-size: 0.7rem;
-    }
-    
-    .quick-action {
-        cursor: pointer;
-        transition: all 0.2s;
-        padding: 4px 10px;
-        font-size: 0.85rem;
-    }
-    
-    .quick-action:hover {
-        background-color: #f0f0f0;
-        transform: scale(1.02);
-    }
-    
-    .message-time {
-        font-size: 0.7rem;
-        color: #999;
-        margin-top: 2px;
-    }
-    
-    /* Markdown 代码块样式 */
-    .message-assistant .message-bubble pre {
-        background: #f5f5f5;
-        color: #333;
-        padding: 10px;
-        border-radius: 6px;
-        overflow-x: auto;
-        margin: 8px 0;
-        border: 1px solid #ddd;
-        font-size: 0.85rem;
-    }
-    
-    .message-assistant .message-bubble code {
-        background: #f5f5f5;
-        color: #d63384;
-        padding: 2px 5px;
-        border-radius: 3px;
-        font-family: 'Courier New', monospace;
-        font-size: 0.85em;
-    }
-    
-    .message-assistant .message-bubble pre code {
+        border: 0;
+        border-left: 3px solid transparent;
         background: transparent;
-        color: #333;
-        padding: 0;
-        border-radius: 0;
-        display: block;
+        padding: 0.85rem 1rem;
+        width: 100%;
     }
-    
-    
-    /* 紧凑侧边栏 */
-    .list-group-item {
-        padding: 8px 12px !important;
+
+    .ai-page .mode-btn.active {
+        background: #eef6ff;
+        border-left-color: #0d6efd;
     }
-    
-    /* 输入区域紧凑 */
-    .input-group {
-        margin-bottom: 0 !important;
+
+    .ai-page .message {
+        display: flex;
+        margin-bottom: 0.9rem;
     }
-    
-    /* 页面整体紧凑 */
-    .container-fluid {
-        padding-top: 12px !important;
-        padding-bottom: 12px !important;
+
+    .ai-page .message.user {
+        justify-content: flex-end;
     }
-    
-    h4 {
-        font-size: 1.1rem;
-        margin-bottom: 0 !important;
+
+    .ai-page .bubble {
+        max-width: 78%;
+        padding: 0.85rem 1rem;
+        border-radius: 16px;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+        white-space: pre-wrap;
+        word-break: break-word;
     }
-    
-    h5 {
-        font-size: 0.95rem;
-        margin-bottom: 0 !important;
+
+    .ai-page .message.user .bubble {
+        background: linear-gradient(135deg, #0d6efd 0%, #3056d3 100%);
+        color: #fff;
+        border-bottom-right-radius: 6px;
+    }
+
+    .ai-page .message.assistant .bubble,
+    .ai-page .message.system .bubble,
+    .ai-page .message.error .bubble {
+        background: #fff;
+        border: 1px solid #e9eef5;
+        border-bottom-left-radius: 6px;
+    }
+
+    .ai-page .message.error .bubble {
+        border-color: #f1b0b7;
+        background: #fff6f7;
+    }
+
+    .ai-page .message-body pre {
+        background: #0f172a;
+        color: #e2e8f0;
+        padding: 0.9rem;
+        border-radius: 12px;
+        overflow-x: auto;
+    }
+
+    .ai-page .message-body code {
+        background: #f1f5f9;
+        color: #c7254e;
+        padding: 0.1rem 0.35rem;
+        border-radius: 6px;
+    }
+
+    .ai-page .quick-chip {
+        border: 1px solid #dbe5f0;
+        background: #fff;
+        border-radius: 999px;
+        padding: 0.4rem 0.8rem;
+        cursor: pointer;
+    }
+
+    .ai-page textarea.form-control {
+        min-height: 84px;
+        resize: vertical;
     }
 </style>
 {% endblock %}
 
 {% block content %}
-<!-- 服务端注入的初始化数据 -->
-<div id="aiData" data-init-usage="{{ conversations|length if conversations else 0 }}"></div>
+<div class="ai-page">
+    <div class="row g-3">
+        <div class="col-lg-3">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0"><i class="bi bi-clock-history"></i> 聊天记录</h5>
+                    <a href="{{ url_for('ai.history') }}" class="btn btn-sm btn-outline-primary">全部</a>
+                </div>
+                <div class="card-body">
+                    {% if conversations %}
+                    <div class="list-group list-group-flush">
+                        {% for conv in conversations[:10] %}
+                        <div class="list-group-item px-0">
+                            <small class="text-muted d-block mb-1">{{ conv.created_at.strftime('%m-%d %H:%M') }}</small>
+                            <div class="small text-truncate">{{ conv.question }}</div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="text-muted mb-0">暂无对话记录。</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
 
-<div class="row">
-    <div class="col-lg-8 mb-4">
-        <div class="card shadow-sm">
-            <div class="card-header bg-gradient-primary text-white">
-                <div class="d-flex justify-content-between align-items-center">
-                    <h4 class="mb-0">
-                        <i class="bi bi-robot"></i> AI学习助手 <span id="aiName" class="badge bg-light text-primary">小智</span>
-                    </h4>
-                    <div class="d-flex align-items-center gap-2">
-                        <!-- 模型选择器 -->
+        <div class="col-lg-6">
+            <div class="card shadow-sm chat-shell">
+                <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <h4 class="mb-1"><i class="bi bi-robot"></i> AI 学习助手</h4>
+                        <small class="text-muted" id="currentModeLabel">当前模式：智能问答</small>
+                    </div>
+                    <div class="d-flex gap-2 align-items-center">
                         <select id="modelSelect" class="form-select form-select-sm" style="width: 220px;">
-                            <option value="DeepSeek-V3_1" selected>DeepSeek-V3.1 ⚡推荐</option>
-                            <option value="Qwen3-4B">Qwen3-4B 🚀轻量</option>
-                            <option value="Qwen3-8B">Qwen3-8B 🎯平衡</option>
-                            <option value="Qwen3-32B">Qwen3-32B 💎高性能</option>
-                            <option value="DeepSeek-R1">DeepSeek-R1 🧠推理</option>
-                            <option value="ERNIE-4.5-Turbo">ERNIE-4.5 🇨🇳文心</option>
+                            <option value="DeepSeek-V4-Flash" selected>DeepSeek-V4-Flash</option>
                         </select>
-                        <div class="btn-group btn-group-sm">
-                        <button class="btn btn-light btn-sm" id="clearChat" title="清空对话">
+                        <button class="btn btn-outline-secondary btn-sm" id="clearChat">
                             <i class="bi bi-trash"></i>
                         </button>
-                        <button class="btn btn-light btn-sm" id="exportChat" title="导出对话">
-                            <i class="bi bi-download"></i>
-                        </button>
-                        </div>
                     </div>
                 </div>
-            </div>
-            <div class="card-body p-0">
-                <!-- 聊天区域 -->
-                <div id="chatArea">
+                <div class="card-body chat-area" id="chatArea">
                     <div class="text-center text-muted py-5" id="welcomeMessage">
-                        <i class="bi bi-chat-dots display-1 text-primary"></i>
-                        <h5 class="mt-3">你好!我是AI学习助手小智 👋</h5>
-                        <p class="mb-3">我可以帮你:</p>
+                        <i class="bi bi-stars display-4 text-primary"></i>
+                        <h5 class="mt-3">可以直接提问，也可以切到 Agent 模式执行动作</h5>
+                        <p class="mb-3">Agent 支持添加课程、更新课程页数进度、生成学习计划。</p>
                         <div class="d-flex flex-wrap justify-content-center gap-2">
-                            <span class="badge bg-light text-dark quick-action" data-msg="解释一下什么是机器学习">
-                                💡 解释概念
-                            </span>
-                            <span class="badge bg-light text-dark quick-action" data-msg="帮我总结这段文字">
-                                📝 内容总结
-                            </span>
-                            <span class="badge bg-light text-dark quick-action" data-msg="生成Python基础练习题">
-                                ❓ 生成测验
-                            </span>
-                            <span class="badge bg-light text-dark quick-action" data-msg="制定一个学习Python的30天计划">
-                                📅 制定计划
-                            </span>
+                            <span class="quick-chip" data-msg="帮我制定一个 30 天的数据库复习计划">30 天复习计划</span>
+                            <span class="quick-chip" data-msg="添加课程：计算机网络，总页数 180 页，当前完成 25 页">添加课程</span>
+                            <span class="quick-chip" data-msg="把《计算机网络》更新到 52/180 页">更新课程页数</span>
+                            <span class="quick-chip" data-msg="解释一下事务隔离级别">解释概念</span>
                         </div>
                     </div>
                 </div>
-            </div>
-            <div class="card-footer bg-white">
-                <!-- 输入区域 -->
-                <form id="chatForm">
-                    <div class="input-group">
-                        <input type="text" class="form-control border-end-0" id="questionInput" 
-                               placeholder="输入您的问题..." required autocomplete="off">
-                        <button class="btn btn-outline-secondary border-start-0 border-end-0" 
-                                type="button" id="voiceBtn" title="语音输入">
-                            <i class="bi bi-mic"></i>
-                        </button>
-                        <button class="btn btn-primary" type="submit" id="sendBtn">
-                            <i class="bi bi-send-fill"></i> 发送
-                        </button>
-                    </div>
-                    <div class="form-text mt-2">
-                        <small>
-                            <i class="bi bi-lightbulb"></i> 提示: 
-                            <span id="currentMode">智能问答模式</span> | 
-                            支持<strong>Shift+Enter</strong>换行
-                        </small>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-    
-    <div class="col-lg-4">
-        <!-- AI功能菜单 -->
-        <div class="card shadow-sm mb-3">
-            <div class="card-header bg-light">
-                <h5 class="mb-0"><i class="bi bi-stars text-warning"></i> AI功能</h5>
-            </div>
-            <div class="list-group list-group-flush">
-                <a href="#" class="list-group-item list-group-item-action function-btn active" 
-                   data-function="ask" data-name="智能问答">
-                    <i class="bi bi-chat-left-text text-primary"></i> 智能问答
-                    <small class="d-block text-muted">回答各种学习问题</small>
-                </a>
-                <a href="#" class="list-group-item list-group-item-action function-btn" 
-                   data-function="summarize" data-name="内容总结">
-                    <i class="bi bi-file-text text-success"></i> 内容总结
-                    <small class="d-block text-muted">提取核心要点</small>
-                </a>
-                <a href="#" class="list-group-item list-group-item-action function-btn" 
-                   data-function="keywords" data-name="关键词提取">
-                    <i class="bi bi-tags text-info"></i> 关键词提取
-                    <small class="d-block text-muted">识别重要概念</small>
-                </a>
-                <a href="#" class="list-group-item list-group-item-action function-btn" 
-                   data-function="quiz" data-name="生成测验">
-                    <i class="bi bi-question-circle text-warning"></i> 生成测验
-                    <small class="d-block text-muted">自动出题检验</small>
-                </a>
-                <a href="#" class="list-group-item list-group-item-action function-btn" 
-                   data-function="explain" data-name="概念解释">
-                    <i class="bi bi-lightbulb text-danger"></i> 概念解释
-                    <small class="d-block text-muted">深入浅出讲解</small>
-                </a>
-                <a href="#" class="list-group-item list-group-item-action function-btn" 
-                   data-function="plan" data-name="学习计划">
-                    <i class="bi bi-calendar-check text-purple"></i> 学习计划
-                    <small class="d-block text-muted">定制学习路线</small>
-                </a>
-                <a href="#" class="list-group-item list-group-item-action function-btn" 
-                   data-function="translate" data-name="文本翻译">
-                    <i class="bi bi-translate text-secondary"></i> 文本翻译
-                    <small class="d-block text-muted">多语言转换</small>
-                </a>
-                <a href="#" class="list-group-item list-group-item-action function-btn" 
-                   data-function="code" data-name="代码助手">
-                    <i class="bi bi-code-slash text-dark"></i> 代码助手
-                    <small class="d-block text-muted">解释和调试代码</small>
-                </a>
-            </div>
-        </div>
-        
-        <!-- 最近对话 -->
-        <div class="card shadow-sm">
-            <div class="card-header bg-light">
-                <div class="d-flex justify-content-between align-items-center">
-                    <h5 class="mb-0"><i class="bi bi-clock-history"></i> 最近对话</h5>
-                    <a href="{{ url_for('ai.history') }}" class="btn btn-sm btn-outline-primary">
-                        全部
-                    </a>
+                <div class="card-footer bg-white">
+                    <form id="chatForm">
+                        <textarea id="questionInput" class="form-control mb-2" placeholder="输入问题，Agent 模式下也可以直接说“添加课程……”“更新进度……”“规划学习进度……”"></textarea>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <small class="text-muted">支持多行输入，`Ctrl+Enter` 发送</small>
+                            <button class="btn btn-primary" id="sendBtn" type="submit">
+                                <i class="bi bi-send-fill"></i> 发送
+                            </button>
+                        </div>
+                    </form>
                 </div>
             </div>
-            <div class="card-body">
-                {% if conversations %}
+        </div>
+
+        <div class="col-lg-3">
+            <div class="card shadow-sm mb-3">
+                <div class="card-header bg-white">
+                    <h5 class="mb-0"><i class="bi bi-grid"></i> 快捷功能</h5>
+                </div>
                 <div class="list-group list-group-flush">
-                    {% for conv in conversations[:5] %}
-                    <div class="list-group-item px-0 border-0">
-                        <div class="d-flex justify-content-between">
-                            <small class="text-muted">
-                                <i class="bi bi-clock"></i> 
-                                {{ conv.created_at.strftime('%m-%d %H:%M') }}
-                            </small>
-                            {% if conv.video_id %}
-                            <small class="badge bg-info">视频</small>
-                            {% elif conv.note_id %}
-                            <small class="badge bg-success">笔记</small>
-                            {% endif %}
+                    <button class="mode-btn active" data-function="ask" data-name="智能问答">智能问答</button>
+                    <button class="mode-btn" data-function="summarize" data-name="内容总结">内容总结</button>
+                    <button class="mode-btn" data-function="keywords" data-name="关键词提取">关键词提取</button>
+                    <button class="mode-btn" data-function="quiz" data-name="生成测验">生成测验</button>
+                    <button class="mode-btn" data-function="explain" data-name="概念解释">概念解释</button>
+                    <button class="mode-btn" data-function="plan" data-name="学习计划">学习计划</button>
+                    <button class="mode-btn" data-function="translate" data-name="文本翻译">文本翻译</button>
+                    <button class="mode-btn" data-function="code" data-name="代码助手">代码助手</button>
+                    <button class="mode-btn" data-function="agent" data-name="Agent 模式">Agent 模式</button>
+                </div>
+            </div>
+
+            <div class="card shadow-sm mb-3">
+                <div class="card-header bg-white">
+                    <h5 class="mb-0"><i class="bi bi-journal-check"></i> 最近课程进度</h5>
+                </div>
+                <div class="card-body">
+                    {% if courses %}
+                        {% for course in courses %}
+                        {% set total = course.course_total_pages or 0 %}
+                        {% set completed = course.course_completed_pages or 0 %}
+                        {% set percent = ((completed / total) * 100) if total else 0 %}
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between">
+                                <strong class="text-truncate me-2">{{ course.title }}</strong>
+                                <small class="text-muted">{{ completed }}/{{ total if total else '-' }}</small>
+                            </div>
+                            <div class="progress mt-1" style="height: 8px;">
+                                <div class="progress-bar" style="width: {{ percent }}%"></div>
+                            </div>
                         </div>
-                        <p class="mb-0 small text-truncate" style="max-width: 100%;" title="{{ conv.question }}">
-                            <i class="bi bi-question-circle-fill text-primary"></i>
-                            {{ conv.question }}
-                        </p>
-                    </div>
-                    {% endfor %}
+                        {% endfor %}
+                    {% else %}
+                    <p class="text-muted mb-0">还没有课程，Agent 模式可以直接帮你添加。</p>
+                    {% endif %}
                 </div>
-                {% else %}
-                <div class="text-center text-muted py-3">
-                    <i class="bi bi-inbox display-4"></i>
-                    <p class="mb-0 mt-2">暂无对话记录</p>
-                    <small>开始和AI聊天吧!</small>
-                </div>
-                {% endif %}
             </div>
-        </div>
-        
-        <!-- 使用统计 -->
-        <div class="card shadow-sm mt-3">
-            <div class="card-body text-center">
-                <small class="text-muted">
-                    <i class="bi bi-bar-chart"></i> 
-                    今日已使用 <strong id="todayUsage">0</strong> 次
-                </small>
-            </div>
+
         </div>
     </div>
 </div>
@@ -389,458 +217,234 @@
 {% block extra_js %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/4.0.2/marked.min.js"></script>
 <script>
-$(document).ready(function() {
+(() => {
     let currentMode = 'ask';
-    let conversationHistory = [];
-    let todayUsageCount = 0;
-    
-    // 配置marked支持代码高亮
-    marked.setOptions({
-        breaks: true,
-        gfm: true,
-        highlight: function(code, lang) {
-            return `<div class="code-block"><code>${escapeHtml(code)}</code></div>`;
-        }
-    });
-    
-    // 快速操作按钮
-    $('.quick-action').click(function() {
-        const msg = $(this).data('msg');
-        $('#questionInput').val(msg);
-        $('#questionInput').focus();
-    });
-    
-    // 功能切换
-    $('.function-btn').click(function(e) {
-        e.preventDefault();
-        $('.function-btn').removeClass('active');
-        $(this).addClass('active');
-        currentMode = $(this).data('function');
-        const modeName = $(this).data('name');
-        $('#currentMode').text(modeName + '模式');
-        
-        // 给用户提示
-        appendSystemMessage(`已切换到 <strong>${modeName}</strong> 模式`);
-    });
-    
-    // 清空对话
-    $('#clearChat').click(function() {
-        if (confirm('确定要清空当前对话吗?')) {
-            $('#chatArea').html(`
-                <div class="text-center text-muted py-5" id="welcomeMessage">
-                    <i class="bi bi-chat-dots display-1 text-primary"></i>
-                    <h5 class="mt-3">对话已清空,开始新的对话吧! 👋</h5>
-                </div>
-            `);
-            conversationHistory = [];
-        }
-    });
-    
-    // 导出对话
-    $('#exportChat').click(function() {
-        if (conversationHistory.length === 0) {
-            alert('暂无对话内容可导出');
-            return;
-        }
-        
-        let exportText = '# AI学习助手对话记录\n\n';
-        exportText += `导出时间: ${new Date().toLocaleString()}\n\n---\n\n`;
-        
-        conversationHistory.forEach((msg, index) => {
-            const role = msg.role === 'user' ? '我' : 'AI助手';
-            exportText += `### ${role}:\n${msg.content}\n\n`;
+    const chatArea = document.getElementById('chatArea');
+    const questionInput = document.getElementById('questionInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const currentModeLabel = document.getElementById('currentModeLabel');
+
+    const endpoints = {
+        ask: '{{ url_for("ai.ask") }}',
+        summarize: '{{ url_for("ai.summarize") }}',
+        keywords: '{{ url_for("ai.extract_keywords") }}',
+        quiz: '{{ url_for("ai.generate_quiz") }}',
+        explain: '{{ url_for("ai.explain") }}',
+        plan: '{{ url_for("ai.plan") }}',
+        translate: '{{ url_for("ai.translate") }}',
+        code: '{{ url_for("ai.code") }}',
+        agent: '{{ url_for("ai.agent") }}'
+    };
+
+    document.querySelectorAll('.mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.mode-btn').forEach((item) => item.classList.remove('active'));
+            btn.classList.add('active');
+            currentMode = btn.dataset.function;
+            currentModeLabel.textContent = `当前模式：${btn.dataset.name}`;
+            if (currentMode === 'agent') {
+                document.getElementById('modelSelect').value = 'DeepSeek-V4-Flash';
+            }
+            appendMessage('system', `已切换到 ${btn.dataset.name}`);
         });
-        
-        // 创建下载
-        const blob = new Blob([exportText], { type: 'text/markdown' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `AI对话_${new Date().getTime()}.md`;
-        a.click();
-        URL.revokeObjectURL(url);
     });
-    
-    // 表单提交
-    $('#chatForm').submit(function(e) {
-        e.preventDefault();
-        sendMessage();
+
+    document.querySelectorAll('.quick-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+            questionInput.value = chip.dataset.msg || '';
+            questionInput.focus();
+        });
     });
-    
-    // 支持Shift+Enter换行
-    $('#questionInput').keydown(function(e) {
-        if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            $(this).closest('form').submit();
+
+    document.getElementById('clearChat').addEventListener('click', () => {
+        chatArea.innerHTML = '';
+        appendMessage('system', '对话已清空');
+    });
+
+    document.getElementById('chatForm').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        await sendMessage();
+    });
+
+    questionInput.addEventListener('keydown', async (event) => {
+        if (event.key === 'Enter' && event.ctrlKey) {
+            event.preventDefault();
+            await sendMessage();
         }
     });
-    
-    // 语音输入(如果浏览器支持)
-    $('#voiceBtn').click(function() {
-        if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
-            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-            const recognition = new SpeechRecognition();
-            recognition.lang = 'zh-CN';
-            recognition.start();
-            
-            $(this).html('<i class="bi bi-mic-fill text-danger"></i>');
-            
-            recognition.onresult = function(event) {
-                const transcript = event.results[0][0].transcript;
-                $('#questionInput').val(transcript);
-                $('#voiceBtn').html('<i class="bi bi-mic"></i>');
-            };
-            
-            recognition.onerror = function() {
-                $('#voiceBtn').html('<i class="bi bi-mic"></i>');
-                appendSystemMessage('语音识别失败,请重试');
-            };
-        } else {
-            alert('您的浏览器不支持语音输入功能');
-        }
-    });
-    
-    function sendMessage() {
-        const question = $('#questionInput').val().trim();
-        if (!question) return;
-        
-        // 隐藏欢迎消息
-        $('#welcomeMessage').remove();
-        
-        // 显示用户消息
-        appendMessage('user', question);
-        conversationHistory.push({role: 'user', content: question});
-        $('#questionInput').val('');
-        
-        // 禁用发送按钮
-        $('#sendBtn').prop('disabled', true).html('<span class="spinner-border spinner-border-sm"></span> 思考中...');
-        
-        // 显示打字动画
-        const typingId = 'typing-' + Date.now();
-        appendTypingIndicator(typingId);
-        
-        // 根据模式调用不同API
-        let apiUrl, requestData, useStream = false;
-        
-        const modelKey = $('#modelSelect').val();
-        switch(currentMode) {
-            case 'summarize':
-                apiUrl = '{{ url_for("ai.summarize") }}';
-                requestData = {content: question, model: modelKey};
-                break;
-            case 'keywords':
-                apiUrl = '{{ url_for("ai.extract_keywords") }}';
-                requestData = {content: question, model: modelKey};
-                break;
-            case 'quiz':
-                apiUrl = '{{ url_for("ai.generate_quiz") }}';
-                requestData = {content: question, count: 5, model: modelKey};
-                break;
-            case 'explain':
-                apiUrl = '{{ url_for("ai.explain") }}';
-                requestData = {concept: question, model: modelKey};
-                break;
-            default:
-                apiUrl = '{{ url_for("ai.ask") }}';
-                requestData = {question: question, model: modelKey, stream: true};  // 启用流式输出
-                useStream = true;
-        }
-        
-        // 流式输出（仅用于问答模式）
-        if (useStream) {
-            $('#' + typingId).remove();
-            
-            // 创建空的assistant消息容器
-            const messageId = 'stream-msg-' + Date.now();
-            appendStreamMessage(messageId);
-            
-            // 使用 URLSearchParams 构建查询参数
-            const params = new URLSearchParams({
-                question: question,
-                stream: 'true',
-                model: modelKey || ''
-            });
-            const eventSource = new EventSource(apiUrl + '?' + params.toString());
-            
-            let fullAnswer = '';
-            let isConnected = false;
-            
-            // 添加连接超时检测
-            const connectionTimeout = setTimeout(function() {
-                if (!isConnected) {
-                    eventSource.close();
-                    $('#sendBtn').prop('disabled', false).html('<i class="bi bi-send-fill"></i> 发送');
-                    $('#' + messageId).remove();
-                    $('#' + typingId).remove();
-                    appendMessage('error', '连接超时，请检查网络或稍后重试');
-                }
-            }, 30000); // 30秒超时
-            
-            eventSource.onmessage = function(e) {
-                try {
-                    const data = JSON.parse(e.data);
-                    
-                    // 连接成功
-                    if (data.status === 'started') {
-                        isConnected = true;
-                        $('#' + typingId).remove();
-                        return;
-                    }
-                    
-                    if (data.error) {
-                        clearTimeout(connectionTimeout);
-                        eventSource.close();
-                        $('#sendBtn').prop('disabled', false).html('<i class="bi bi-send-fill"></i> 发送');
-                        $('#' + messageId).remove();
-                        $('#' + typingId).remove();
-                        appendMessage('error', 'AI服务错误: ' + data.error);
-                        return;
-                    }
-                    
-                    if (data.content) {
-                        isConnected = true;
-                        $('#' + typingId).remove();
-                        fullAnswer += data.content;
-                        updateStreamMessage(messageId, fullAnswer);
-                    }
-                    
-                    if (data.done) {
-                        clearTimeout(connectionTimeout);
-                        eventSource.close();
-                        $('#sendBtn').prop('disabled', false).html('<i class="bi bi-send-fill"></i> 发送');
-                        
-                        // 流式完成后立即进行最终 Markdown 渲染
-                        if (updateTimer) {
-                            clearTimeout(updateTimer);
-                        }
-                        const $msg = $('#' + messageId);
-                        if ($msg.length && fullAnswer) {
-                            const renderedContent = marked.parse(fullAnswer);
-                            $msg.find('.stream-content').html(renderedContent);
-                        }
-                        
-                        conversationHistory.push({role: 'assistant', content: fullAnswer});
-                        
-                        // 更新使用次数
-                        todayUsageCount++;
-                        $('#todayUsage').text(todayUsageCount);
-                    }
-                } catch(err) {
-                    console.error('解析流式数据失败:', err, e.data);
-                }
-            };
-            
-            eventSource.onerror = function(error) {
-                clearTimeout(connectionTimeout);
-                eventSource.close();
-                $('#sendBtn').prop('disabled', false).html('<i class="bi bi-send-fill"></i> 发送');
-                $('#' + typingId).remove();
-                
-                if (fullAnswer) {
-                    // 已有部分内容，保留
-                    conversationHistory.push({role: 'assistant', content: fullAnswer});
-                } else {
-                    $('#' + messageId).remove();
-                    appendMessage('error', '连接中断，请重试');
-                }
-            };
-            
-        } else {
-            // 非流式输出（原有AJAX逻辑）
-            $.ajax({
-                url: apiUrl,
-                method: 'POST',
-                contentType: 'application/json',
-                data: JSON.stringify(requestData),
-                success: function(response) {
-                    $('#' + typingId).remove();
-                    $('#sendBtn').prop('disabled', false).html('<i class="bi bi-send-fill"></i> 发送');
-                    
-                    if (response.success) {
-                        let answer;
-                        if (currentMode === 'summarize') {
-                            answer = response.summary;
-                        } else if (currentMode === 'keywords') {
-                            answer = '关键词: ' + response.keywords;
-                        } else if (currentMode === 'quiz') {
-                            answer = formatQuiz(response.quiz);
-                        } else if (currentMode === 'explain') {
-                            answer = response.explanation;
-                        } else {
-                            answer = response.answer;
-                        }
-                        
-                        appendMessage('assistant', answer);
-                        conversationHistory.push({role: 'assistant', content: answer});
-                        
-                        // 更新使用次数
-                        todayUsageCount++;
-                        $('#todayUsage').text(todayUsageCount);
-                    } else {
-                        appendMessage('error', response.message || '请求失败');
-                    }
-                },
-                error: function(xhr) {
-                    $('#' + typingId).remove();
-                    $('#sendBtn').prop('disabled', false).html('<i class="bi bi-send-fill"></i> 发送');
-                    
-                    let errorMsg = '请求失败,请稍后重试';
-                    if (xhr.responseJSON && xhr.responseJSON.message) {
-                        errorMsg = xhr.responseJSON.message;
-                    }
-                    appendMessage('error', errorMsg);
-                }
-            });
-        }
-    }
-    
+
     function appendMessage(type, content) {
-        const chatArea = $('#chatArea');
-        const time = new Date().toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit'});
-        
-        let messageClass, icon;
-        if (type === 'user') {
-            messageClass = 'message-user';
-            icon = '<i class="bi bi-person-circle me-1"></i>';
-        } else if (type === 'error') {
-            messageClass = 'message-error';
-            icon = '<i class="bi bi-exclamation-circle me-1"></i>';
-        } else {
-            messageClass = 'message-assistant';
-            icon = '<i class="bi bi-robot me-1"></i>';
-        }
-        
-        // 对assistant消息使用Markdown渲染
-        const renderedContent = (type === 'assistant') ? marked.parse(content) : escapeHtml(content);
-        
-        const html = `
-            <div class="message ${messageClass}">
-                <div class="message-bubble">
-                    ${type !== 'user' ? icon : ''}
-                    <div class="message-content">${renderedContent}</div>
-                    <div class="message-time">${time}</div>
-                </div>
-            </div>
-        `;
-        
-        chatArea.append(html);
-        chatArea.scrollTop(chatArea[0].scrollHeight);
+        const welcome = document.getElementById('welcomeMessage');
+        if (welcome) welcome.remove();
+
+        const wrapper = document.createElement('div');
+        wrapper.className = `message ${type}`;
+
+        const bubble = document.createElement('div');
+        bubble.className = 'bubble';
+
+        const body = document.createElement('div');
+        body.className = 'message-body';
+        body.innerHTML = type === 'user' ? escapeHtml(content).replace(/\n/g, '<br>') : marked.parse(content);
+
+        bubble.appendChild(body);
+        wrapper.appendChild(bubble);
+        chatArea.appendChild(wrapper);
+        chatArea.scrollTop = chatArea.scrollHeight;
     }
-    
-    // 流式输出专用：创建空消息容器
-    function appendStreamMessage(messageId) {
-        const chatArea = $('#chatArea');
-        const time = new Date().toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit'});
-        
-        const html = `
-            <div class="message message-assistant" id="${messageId}">
-                <div class="message-bubble">
-                    <i class="bi bi-robot me-1"></i>
-                    <div class="message-content stream-content"></div>
-                    <div class="message-time">${time}</div>
-                </div>
-            </div>
-        `;
-        
-        chatArea.append(html);
-        chatArea.scrollTop(chatArea[0].scrollHeight);
+
+    function createStreamingMessage() {
+        const welcome = document.getElementById('welcomeMessage');
+        if (welcome) welcome.remove();
+
+        const wrapper = document.createElement('div');
+        wrapper.className = 'message assistant';
+
+        const bubble = document.createElement('div');
+        bubble.className = 'bubble';
+
+        const body = document.createElement('div');
+        body.className = 'message-body';
+        body.innerHTML = '<div class="text-muted small">AI 正在思考...</div>';
+
+        bubble.appendChild(body);
+        wrapper.appendChild(bubble);
+        chatArea.appendChild(wrapper);
+        chatArea.scrollTop = chatArea.scrollHeight;
+
+        return {
+            update(content) {
+                body.innerHTML = marked.parse(content || '');
+                chatArea.scrollTop = chatArea.scrollHeight;
+            }
+        };
     }
-    
-    // 流式输出专用：更新消息内容（优化版 - 使用防抖减少渲染次数）
-    let updateTimer = null;
-    function updateStreamMessage(messageId, content) {
-        const $msg = $('#' + messageId);
-        if ($msg.length) {
-            // 先快速更新纯文本（无需渲染 Markdown）
-            $msg.find('.stream-content').text(content);
-            
-            // 使用防抖延迟 Markdown 渲染，减少 CPU 占用
-            if (updateTimer) {
-                clearTimeout(updateTimer);
-            }
-            updateTimer = setTimeout(() => {
-                const renderedContent = marked.parse(content);
-                $msg.find('.stream-content').html(renderedContent);
-            }, 100); // 100ms 防抖
-            
-            // 自动滚动到底部（节流优化）
-            const chatArea = $('#chatArea');
-            const scrollHeight = chatArea[0].scrollHeight;
-            const currentScroll = chatArea.scrollTop();
-            const containerHeight = chatArea.height();
-            
-            // 只有当用户在底部时才自动滚动
-            if (scrollHeight - currentScroll - containerHeight < 100) {
-                chatArea.scrollTop(scrollHeight);
-            }
+
+    function buildPayload(text) {
+        const model = document.getElementById('modelSelect').value;
+        switch (currentMode) {
+            case 'summarize':
+                return { endpoint: endpoints.summarize, payload: { content: text, model } };
+            case 'keywords':
+                return { endpoint: endpoints.keywords, payload: { content: text, model } };
+            case 'quiz':
+                return { endpoint: endpoints.quiz, payload: { content: text, count: 5, model } };
+            case 'explain':
+                return { endpoint: endpoints.explain, payload: { concept: text, model } };
+            case 'plan':
+                return { endpoint: endpoints.plan, payload: { content: text, model } };
+            case 'translate':
+                return { endpoint: endpoints.translate, payload: { text, target_lang: 'zh', source_lang: 'auto', model } };
+            case 'code':
+                return { endpoint: endpoints.code, payload: { code: text, language: 'python', model } };
+            case 'agent':
+                return { endpoint: endpoints.agent, payload: { message: text, model } };
+            default:
+                return { endpoint: endpoints.ask, payload: { question: text, model } };
         }
     }
-    
-    function appendSystemMessage(content) {
-        const chatArea = $('#chatArea');
-        const html = `
-            <div class="text-center my-2">
-                <small class="badge bg-light text-muted">
-                    <i class="bi bi-info-circle"></i> ${content}
-                </small>
-            </div>
-        `;
-        chatArea.append(html);
-        chatArea.scrollTop(chatArea[0].scrollHeight);
+
+    function extractAnswer(response) {
+        if (response.answer) return response.answer;
+        if (response.summary) return response.summary;
+        if (response.keywords) return `关键词：${response.keywords}`;
+        if (response.explanation) return response.explanation;
+        if (response.plan) return response.plan;
+        if (response.translation) return response.translation;
+        if (response.result) return response.result;
+        if (Array.isArray(response.quiz)) return formatQuiz(response.quiz);
+        return response.message || '没有返回结果';
     }
-    
-    function appendTypingIndicator(id) {
-        const chatArea = $('#chatArea');
-        const html = `
-            <div class="message message-assistant" id="${id}">
-                <div class="typing-indicator">
-                    <div class="typing-dot"></div>
-                    <div class="typing-dot"></div>
-                    <div class="typing-dot"></div>
-                </div>
-            </div>
-        `;
-        chatArea.append(html);
-        chatArea.scrollTop(chatArea[0].scrollHeight);
+
+    async function sendMessage() {
+        const text = questionInput.value.trim();
+        if (!text) return;
+
+        appendMessage('user', text);
+        questionInput.value = '';
+        sendBtn.disabled = true;
+        sendBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> 处理中';
+
+        const { endpoint, payload } = buildPayload(text);
+        try {
+            if (currentMode === 'ask') {
+                const streamMessage = createStreamingMessage();
+                const params = new URLSearchParams({
+                    question: text,
+                    model: document.getElementById('modelSelect').value,
+                    stream: 'true'
+                });
+                const source = new EventSource(`${endpoint}?${params.toString()}`);
+                let fullContent = '';
+
+                await new Promise((resolve, reject) => {
+                    source.onmessage = (event) => {
+                        const data = JSON.parse(event.data);
+                        if (data.error) {
+                            source.close();
+                            reject(new Error(data.error));
+                            return;
+                        }
+                        if (data.content) {
+                            fullContent += data.content;
+                            streamMessage.update(fullContent);
+                        }
+                        if (data.done) {
+                            source.close();
+                            if (!fullContent) {
+                                streamMessage.update('AI 没有返回内容');
+                            }
+                            resolve();
+                        }
+                    };
+
+                    source.onerror = () => {
+                        source.close();
+                        reject(new Error('流式连接中断'));
+                    };
+                });
+                return;
+            }
+
+            const response = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await response.json();
+            if (!response.ok || !data.success) {
+                appendMessage('error', data.message || '请求失败');
+                return;
+            }
+            appendMessage('assistant', extractAnswer(data));
+        } catch (error) {
+            appendMessage('error', `请求失败：${error.message}`);
+        } finally {
+            sendBtn.disabled = false;
+            sendBtn.innerHTML = '<i class="bi bi-send-fill"></i> 发送';
+        }
     }
-    
+
     function formatQuiz(quiz) {
-        if (!Array.isArray(quiz) || quiz.length === 0) {
-            return '生成测验失败,请重试';
-        }
-        
-        let formatted = '## 测验题目\n\n';
-        quiz.forEach((q, index) => {
-            formatted += `### 第 ${index + 1} 题\n\n`;
-            formatted += `**${q.question}**\n\n`;
-            if (q.options && q.options.length > 0) {
-                q.options.forEach((opt, i) => {
-                    const prefix = String.fromCharCode(65 + i);
-                    formatted += `${prefix}. ${opt}\n\n`;
+        return quiz.map((item, index) => {
+            let text = `### 第 ${index + 1} 题\n${item.question}\n`;
+            if (Array.isArray(item.options)) {
+                item.options.forEach((option, optionIndex) => {
+                    text += `\n${String.fromCharCode(65 + optionIndex)}. ${option}`;
                 });
             }
-            if (q.explanation) {
-                formatted += `<details><summary>查看答案解析</summary>\n\n`;
-                formatted += `**正确答案:** ${String.fromCharCode(65 + q.answer)}\n\n`;
-                formatted += `**解析:** ${q.explanation}\n\n`;
-                formatted += `</details>\n\n`;
+            if (item.explanation) {
+                text += `\n\n解析：${item.explanation}`;
             }
-            formatted += '---\n\n';
-        });
-        
-        return formatted;
+            return text;
+        }).join('\n\n---\n\n');
     }
-    
+
     function escapeHtml(text) {
         const div = document.createElement('div');
         div.textContent = text;
         return div.innerHTML;
     }
-    
-    // 加载时初始化: 从 data-* 属性读取,避免在JS中直接嵌入Jinja表达式
-    const initUsageAttr = $('#aiData').data('init-usage');
-    todayUsageCount = Number(initUsageAttr || 0);
-    $('#todayUsage').text(todayUsageCount);
-});
+})();
 </script>
 {% endblock %}

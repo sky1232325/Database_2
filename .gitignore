@@ -1,4 +1,5 @@
 .env
+.env.docker
 .venv
 venv/
 env/
@@ -18,6 +19,7 @@ build/
 
 # 日志文件
 *.log
+logs/
 
 # 操作系统文件
 .DS_Store

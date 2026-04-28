@@ -47,30 +47,30 @@ def api_login():
         cursor = db.cursor()
         
         cursor.execute("""
-            SELECT * FROM users 
-            WHERE (username = %s OR email = %s) AND is_active = TRUE
+            SELECT * FROM users
+            WHERE username = %s OR email = %s
         """, (username, username))
-        
+
         user = cursor.fetchone()
-        
+
         if not user:
             cursor.close()
             return jsonify({
                 'success': False,
                 'message': '用户名或密码错误'
             }), 401
-        
+
         # 验证密码
-        if not check_password_hash(user['password_hash'], password):
+        if not check_password_hash(user['password'], password):
             cursor.close()
             return jsonify({
                 'success': False,
                 'message': '用户名或密码错误'
             }), 401
-        
+
         # 更新最后登录时间
         cursor.execute("""
-            UPDATE users SET last_login = CURRENT_TIMESTAMP 
+            UPDATE users SET updated_at = CURRENT_TIMESTAMP
             WHERE id = %s
         """, (user['id'],))
         db.commit()
@@ -186,8 +186,8 @@ def api_register():
         # 创建新用户
         password_hash = generate_password_hash(password)
         cursor.execute("""
-            INSERT INTO users (username, email, password_hash, is_active, created_at)
-            VALUES (%s, %s, %s, TRUE, CURRENT_TIMESTAMP)
+            INSERT INTO users (username, email, password)
+            VALUES (%s, %s, %s)
         """, (username, email, password_hash))
         
         db.commit()
@@ -343,7 +343,7 @@ def api_change_password():
             }), 400
         
         # 验证原密码是否正确
-        if not check_password_hash(user['password_hash'], old_password):
+        if not check_password_hash(user['password'], old_password):
             return jsonify({
                 'success': False,
                 'message': '原密码错误'
@@ -362,8 +362,8 @@ def api_change_password():
         
         new_password_hash = generate_password_hash(new_password)
         cursor.execute("""
-            UPDATE users 
-            SET password_hash = %s
+            UPDATE users
+            SET password = %s
             WHERE id = %s
         """, (new_password_hash, user['id']))
         

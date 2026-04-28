@@ -589,3 +589,97 @@ class AIService:
         messages = self._build_messages('default', prompt)
         return self._call_ai(messages)
 
+    def plan_agent_actions(self, user_request: str, context: str = "") -> Dict:
+        """
+        将自然语言请求转换为结构化 agent 动作。
+        """
+        prompt = f"""你是学习系统内的 Agent 规划器。请根据用户请求输出可执行 JSON。
+
+你只能使用以下动作：
+1. create_course
+2. update_course_progress
+3. create_study_plan
+
+动作格式示例：
+{{
+  "reply": "已理解你的请求，我会先添加课程并同步进度。",
+  "actions": [
+    {{
+      "type": "create_course",
+      "title": "数据结构",
+      "description": "王道数据结构课程",
+      "total_pages": 120,
+      "completed_pages": 0
+    }},
+    {{
+      "type": "update_course_progress",
+      "course_id": null,
+      "course_title": "数据结构",
+      "total_pages": 120,
+      "completed_pages": 36
+    }},
+    {{
+      "type": "create_study_plan",
+      "title": "数据结构 30 天推进计划",
+      "description": "围绕课程页数推进的阶段式计划",
+      "duration_days": 30,
+      "daily_hours": 2
+    }}
+  ]
+}}
+
+规则：
+- 只能返回 JSON，不要返回 Markdown。
+- 如果用户只是咨询，不需要执行动作，actions 返回空数组。
+- 如果信息不足，也可以 actions 为空，但 reply 要说明缺少的信息。
+- 数值字段必须尽量输出数字。
+
+系统上下文：
+{context or "无"}
+
+用户请求：
+{user_request}
+"""
+        messages = [
+            {
+                "role": "system",
+                "content": "你是严格的 JSON 规划器，只能输出合法 JSON 对象。"
+            },
+            {
+                "role": "user",
+                "content": prompt
+            }
+        ]
+
+        raw = self._call_ai(messages, temperature=0.2)
+        match = re.search(r'\{.*\}', raw, re.DOTALL)
+        if not match:
+            return {'reply': raw.strip(), 'actions': []}
+
+        try:
+            data = json.loads(match.group(0))
+        except (json.JSONDecodeError, TypeError, ValueError):
+            return {'reply': raw.strip(), 'actions': []}
+
+        if not isinstance(data, dict):
+            return {'reply': raw.strip(), 'actions': []}
+
+        allowed_types = {'create_video', 'create_course', 'update_course_progress', 'create_study_plan'}
+        actions = data.get('actions')
+        if not isinstance(actions, list):
+            actions = []
+
+        normalized_actions = []
+        for action in actions[:3]:
+            if not isinstance(action, dict):
+                continue
+            action_type = str(action.get('type', '')).strip()
+            if action_type not in allowed_types:
+                continue
+            normalized_actions.append(action)
+
+        return {
+            'reply': str(data.get('reply', '')).strip(),
+            'actions': normalized_actions
+        }
+

@@ -121,6 +121,11 @@
                     </div>
                     
                     <div class="plan-actions">
+                        {% if plan.status == 'active' %}
+                        <button type="button" class="btn btn-sm btn-outline-primary flex-fill" onclick="startPlanPomodoro({{ plan.id }}, {{ plan.title|tojson }})">
+                            <i class="bi bi-stopwatch me-1"></i>番茄钟
+                        </button>
+                        {% endif %}
                         <a href="{{ url_for('stats.plan_edit', plan_id=plan.id) }}" 
                            class="btn btn-sm btn-outline-primary flex-fill">
                             <i class="bi bi-pencil me-1"></i>编辑
@@ -175,4 +180,28 @@
     </div>
     {% endif %}
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function startPlanPomodoro(planId, planTitle) {
+    const response = await fetch('/api/pomodoro/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            task_name: `${planTitle} 专注学习`,
+            task_type: 'study_plan',
+            task_id: planId,
+            duration: 25,
+            white_noise: 'none'
+        })
+    });
+    const data = await response.json();
+    if (!response.ok || !data.success) {
+        alert(data.message || '启动失败');
+        return;
+    }
+    window.location.href = '{{ url_for("dashboard") }}';
+}
+</script>
 {% endblock %}

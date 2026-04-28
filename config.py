@@ -35,7 +35,8 @@ class Config:
     # AI API配置
     AI_API_KEY = os.getenv('AI_API_KEY', '')
     AI_API_BASE = os.getenv('AI_API_BASE', 'https://ai.gitee.com/v1')
-    AI_MODEL = os.getenv('AI_MODEL', 'DeepSeek-V3_1')
+    AI_MODEL = os.getenv('AI_MODEL', 'DeepSeek-V4-Flash')
+    AI_AGENT_MODEL = os.getenv('AI_AGENT_MODEL', 'DeepSeek-V4-Flash')
     AI_MAX_TOKENS = 2000
     
     # Gitee AI配置
@@ -65,53 +66,14 @@ class Config:
     
     # AI模型预设配置
     AI_MODELS = {
-        'DeepSeek-V3_1': {
+        'DeepSeek-V4-Flash': {
             'provider': 'gitee',
-            'model': 'DeepSeek-V3_1',
+            'model': 'DeepSeek-V4-Flash',
             'temperature': 0.7,
-            'top_p': 0.9,
-            'max_tokens': 800,
-            'extra_body': {'thinking': False, 'top_k': 15}
-        },
-        'DeepSeek-R1': {
-            'provider': 'gitee',
-            'model': 'DeepSeek-R1',
-            'temperature': 0.6,
             'top_p': 0.7,
-            'max_tokens': 8192,
+            'max_tokens': 1024,
+            'frequency_penalty': 1,
             'extra_body': {'top_k': 50}
-        },
-        'Qwen3-4B': {
-            'provider': 'gitee',
-            'model': 'Qwen3-4B',
-            'temperature': 0.7,
-            'top_p': 0.7,
-            'max_tokens': 1024,
-            'extra_body': {'top_k': 50, 'frequency_penalty': 1}
-        },
-        'Qwen3-8B': {
-            'provider': 'gitee',
-            'model': 'Qwen3-8B',
-            'temperature': 0.7,
-            'top_p': 0.7,
-            'max_tokens': 1024,
-            'extra_body': {'top_k': 50, 'frequency_penalty': 1}
-        },
-        'Qwen3-32B': {
-            'provider': 'gitee',
-            'model': 'Qwen3-32B',
-            'temperature': 0.7,
-            'top_p': 0.7,
-            'max_tokens': 1024,
-            'extra_body': {'top_k': 50, 'frequency_penalty': 1}
-        },
-        'ERNIE-4.5-Turbo': {
-            'provider': 'gitee',
-            'model': 'ERNIE-4.5-Turbo',
-            'temperature': 0.7,
-            'top_p': 0.85,
-            'max_tokens': 800,
-            'extra_body': {'top_k': 15}
         }
     }
     

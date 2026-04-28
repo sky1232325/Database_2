@@ -121,7 +121,7 @@ MYSQL_DB=learning_partner
 # AI API 配置（可选，如不使用 AI 功能可留空）
 GITEE_AI_API_KEY=your_gitee_ai_api_key
 GITEE_AI_BASE_URL=https://ai.gitee.com/v1
-AI_MODEL=DeepSeek-V3_1
+AI_MODEL=DeepSeek-V4-Flash
 
 # 应用信息
 APP_NAME=智能学习伙伴系统
@@ -719,7 +719,7 @@ cat /www/wwwroot/learning_partner/.env | grep AI
 curl -X POST https://ai.gitee.com/v1/chat/completions \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"model":"DeepSeek-V3_1","messages":[{"role":"user","content":"你好"}]}'
+  -d '{"model":"DeepSeek-V4-Flash","messages":[{"role":"user","content":"你好"}]}'
 ```
 
 **在应用中测试**：

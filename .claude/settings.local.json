@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -c \"from werkzeug.security import generate_password_hash, check_password_hash; h = generate_password_hash\\('admin123'\\); print\\('Hash:', h\\); print\\('Check:', check_password_hash\\(h, 'admin123'\\)\\)\")",
+      "Bash(python -c \"from werkzeug.security import generate_password_hash; print\\(generate_password_hash\\('admin123'\\)\\)\")",
+      "Bash(python -c ' *)",
+      "Bash(mysql -u root -padmin learning_partner -e \"UPDATE users SET password = '$\\(cat\\)' WHERE username = 'admin';\")",
+      "Bash(curl -s -o /dev/null -w \"Login: %{http_code}\\\\n\" -X POST http://127.0.0.1:8080/auth/login -d \"username=admin&password=admin123\" --max-time 5)",
+      "Bash(curl -s -o /dev/null -w \"CSS: %{http_code}\\\\n\" http://127.0.0.1:8080/static/css/style.css --max-time 5)",
+      "Bash(mysql -u root -padmin --default-character-set=utf8mb4 learning_partner -e \"SHOW TABLES LIKE '%study%';\")",
+      "Bash(mysql -u root -padmin --default-character-set=utf8mb4 learning_partner -e \"SHOW TABLES;\")",
+      "Bash(mysql -u root -padmin --default-character-set=utf8mb4 learning_partner -e \"SHOW TABLES LIKE 'study_plans';\")",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" -X POST http://127.0.0.1:8080/auth/login -d \"username=admin&password=admin123\" -c /tmp/cookies.txt)",
+      "Bash(curl -s -o /dev/null -w \"Dashboard: %{http_code}\\\\n\" http://127.0.0.1:8080/dashboard -b /tmp/cookies.txt)",
+      "Bash(python -c \"import yt_dlp; print\\(f'yt-dlp version: {yt_dlp.__version__}'\\)\")",
+      "Bash(pip install *)"
+    ]
+  }
+}

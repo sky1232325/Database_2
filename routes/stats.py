@@ -6,6 +6,7 @@ from flask_login import login_required, current_user
 from datetime import datetime, timedelta
 from collections import defaultdict
 from services.study_tracker import get_study_tracker
+from services.pomodoro_service import PomodoroService
 from .utils import get_db
 
 stats_bp = Blueprint('stats', __name__)
@@ -35,7 +36,7 @@ def index():
     total_study_time = round(total_study_minutes / 60, 1)
     
     # 获取用户等级和经验
-    cursor.execute("SELECT level, experience FROM users WHERE id = %s", (current_user.id,))
+    cursor.execute("SELECT level, exp AS experience FROM users WHERE id = %s", (current_user.id,))
     user_info = cursor.fetchone()
     
     # 获取最近30天学习趋势
@@ -173,51 +174,9 @@ def category_distribution():
 @stats_bp.route('/progress')
 @login_required
 def progress():
-    """学习进度"""
-    db = get_db()
-    cursor = db.cursor()
-    
-    # 获取活跃的学习计划
-    cursor.execute("""
-        SELECT * FROM study_plans
-        WHERE user_id = %s AND status = 'active'
-        ORDER BY start_date DESC
-    """, (current_user.id,))
-    
-    plans = cursor.fetchall()
-    
-    # 计算每个计划的进度
-    for plan in plans:
-        # 获取该计划的学习记录
-        cursor.execute("""
-            SELECT COALESCE(SUM(duration), 0) as total_minutes
-            FROM study_records
-            WHERE user_id = %s AND plan_id = %s
-        """, (current_user.id, plan['id']))
-        
-        result = cursor.fetchone()
-        completed_hours = result['total_minutes'] / 60
-        
-        # 计算进度
-        if plan['target_hours'] > 0:
-            progress = min(100, (completed_hours / plan['target_hours']) * 100)
-        else:
-            progress = 0
-        
-        # 更新计划
-        cursor.execute("""
-            UPDATE study_plans
-            SET completed_hours = %s, progress = %s
-            WHERE id = %s
-        """, (completed_hours, progress, plan['id']))
-        
-        plan['completed_hours'] = completed_hours
-        plan['progress'] = round(progress, 1)
-    
-    db.commit()
-    cursor.close()
-    
-    return render_template('stats/progress.html', plans=plans)
+    """??????"""
+    return redirect(url_for('stats.plan_list'))
+
 
 @stats_bp.route('/heatmap')
 @login_required
@@ -262,7 +221,7 @@ def ranking():
         FROM users u
         LEFT JOIN study_records sr ON u.id = sr.user_id 
             AND sr.study_date >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)
-        WHERE u.is_active = TRUE
+        WHERE 1=1
         GROUP BY u.id
         ORDER BY total_duration DESC
         LIMIT 20
@@ -353,7 +312,7 @@ def summary():
     
     # 获取用户信息
     cursor.execute("""
-        SELECT level, experience, total_study_time
+        SELECT level, exp AS experience
         FROM users WHERE id = %s
     """, (current_user.id,))
     user_info = cursor.fetchone()

@@ -11,6 +11,7 @@ from flask import Flask, render_template, redirect, url_for, flash, request, jso
 from flask_login import LoginManager, login_required, current_user
 from config import Config
 import MySQLdb.cursors
+from services.pomodoro_service import PomodoroService
 
 # 创建Flask应用
 app = Flask(__name__)
@@ -93,6 +94,12 @@ from routes.api_stats import api_stats_bp  # API统计路由
 from routes.api_note import api_note_bp  # API笔记路由
 from routes.api_ai import api_ai_bp  # API AI助手路由
 from routes.api_community import api_community_bp  # API社区路由
+# 新增功能模块
+from routes.api_pomodoro import pomodoro_bp  # 番茄钟功能
+from routes.api_gamification import gamification_bp  # 游戏化系统
+from routes.api_export import export_bp  # 导出功能
+from routes.api_learning_path import learning_path_bp  # 学习路径规划
+from routes.api_group import group_bp  # 学习小组功能
 
 # 注册Web路由
 app.register_blueprint(auth_bp, url_prefix='/auth')
@@ -110,6 +117,12 @@ app.register_blueprint(api_stats_bp, url_prefix='/api/stats')
 app.register_blueprint(api_note_bp, url_prefix='/api/note')
 app.register_blueprint(api_ai_bp, url_prefix='/api/ai')
 app.register_blueprint(api_community_bp, url_prefix='/api/community')
+# 新增功能API路由
+app.register_blueprint(pomodoro_bp)  # /api/pomodoro
+app.register_blueprint(gamification_bp)  # /api/gamification
+app.register_blueprint(export_bp)  # /api/export
+app.register_blueprint(learning_path_bp)  # /api/learning-path
+app.register_blueprint(group_bp)  # /api/group
 
 # 主页路由
 @app.route('/')
@@ -218,6 +231,8 @@ def dashboard():
             plan['progress'] = min(100, round((plan['completed_hours'] / plan['target_hours']) * 100, 1))
         else:
             plan['progress'] = 0
+
+    active_plans = PomodoroService.hydrate_plans(db, current_user.id, active_plans)
     
     # 本周学习时长
     cursor.execute("""
@@ -270,6 +285,41 @@ def init_database_tables():
     try:
         db = get_db()
         cursor = db.cursor()
+
+        def table_exists(table_name):
+            cursor.execute("""
+                SELECT COUNT(*) AS count
+                FROM information_schema.tables
+                WHERE table_schema = DATABASE() AND table_name = %s
+            """, (table_name,))
+            return cursor.fetchone()['count'] > 0
+
+        def column_exists(table_name, column_name):
+            cursor.execute("""
+                SELECT COUNT(*) AS count
+                FROM information_schema.columns
+                WHERE table_schema = DATABASE()
+                  AND table_name = %s
+                  AND column_name = %s
+            """, (table_name, column_name))
+            return cursor.fetchone()['count'] > 0
+
+        def ensure_column(table_name, column_name, ddl):
+            if table_exists(table_name) and not column_exists(table_name, column_name):
+                cursor.execute(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {ddl}")
+                db.commit()
+
+        def ensure_index(table_name, index_name, ddl):
+            cursor.execute("""
+                SELECT COUNT(*) AS count
+                FROM information_schema.statistics
+                WHERE table_schema = DATABASE()
+                  AND table_name = %s
+                  AND index_name = %s
+            """, (table_name, index_name))
+            if cursor.fetchone()['count'] == 0:
+                cursor.execute(f"ALTER TABLE {table_name} ADD INDEX {index_name} {ddl}")
+                db.commit()
         
         # 创建标签表
         cursor.execute("""
@@ -422,11 +472,117 @@ def init_database_tables():
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """)
         db.commit()
+
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS books (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                title VARCHAR(255) NOT NULL,
+                author VARCHAR(120) NULL,
+                total_pages INT NOT NULL DEFAULT 0,
+                description TEXT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX idx_user_id (user_id),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """)
+        db.commit()
+
+        # 兼容旧数据库结构，补齐当前代码依赖的字段
+        ensure_column('videos', 'cover_image', "VARCHAR(1024) NULL")
+        ensure_column('videos', 'is_series', "BOOLEAN NOT NULL DEFAULT FALSE")
+        ensure_column('videos', 'total_episodes', "INT NOT NULL DEFAULT 1")
+        ensure_column('videos', 'is_downloaded', "BOOLEAN NOT NULL DEFAULT FALSE")
+        ensure_column('videos', 'local_path', "VARCHAR(1024) NULL")
+        ensure_column('videos', 'is_manual_course', "BOOLEAN NOT NULL DEFAULT FALSE")
+        ensure_column('videos', 'course_total_pages', "INT NOT NULL DEFAULT 0")
+        ensure_column('videos', 'course_completed_pages', "INT NOT NULL DEFAULT 0")
+        ensure_column('videos', 'progress_updated_at', "DATETIME NULL")
+        ensure_column('videos', 'book_id', "INT NULL")
+        ensure_index('videos', 'idx_book_id', "(book_id)")
+
+        ensure_column('notes', 'summary', "TEXT NULL")
+        ensure_column('notes', 'keywords', "VARCHAR(255) NULL")
+        ensure_column('notes', 'view_count', "INT NOT NULL DEFAULT 0")
+
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS study_plans (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                title VARCHAR(255) NOT NULL,
+                description TEXT NULL,
+                start_date DATE NOT NULL,
+                end_date DATE NOT NULL,
+                target_hours DECIMAL(8,2) NOT NULL DEFAULT 0,
+                completed_hours DECIMAL(8,2) NOT NULL DEFAULT 0,
+                progress DECIMAL(5,2) NOT NULL DEFAULT 0,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                completed_at TIMESTAMP NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX idx_user_id (user_id),
+                INDEX idx_status (status),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """)
+        db.commit()
+
+        ensure_column('study_plans', 'description', "TEXT NULL")
+        ensure_column('study_plans', 'target_hours', "DECIMAL(8,2) NOT NULL DEFAULT 0")
+        ensure_column('study_plans', 'completed_hours', "DECIMAL(8,2) NOT NULL DEFAULT 0")
+        ensure_column('study_plans', 'progress', "DECIMAL(5,2) NOT NULL DEFAULT 0")
+        ensure_column('study_plans', 'status', "VARCHAR(20) NOT NULL DEFAULT 'active'")
+        ensure_column('study_plans', 'completed_at', "TIMESTAMP NULL")
+
+        ensure_column('study_records', 'plan_id', "INT NULL")
+        ensure_index('study_records', 'idx_plan_id', "(plan_id)")
+
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS pomodoro_sessions (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                task_name VARCHAR(255) NULL,
+                task_type VARCHAR(50) NULL,
+                task_id INT NULL,
+                duration INT DEFAULT 25,
+                status VARCHAR(20) NOT NULL,
+                started_at TIMESTAMP NULL,
+                completed_at TIMESTAMP NULL,
+                interruption_count INT DEFAULT 0,
+                white_noise VARCHAR(50) NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_user_id (user_id),
+                INDEX idx_status (status),
+                INDEX idx_started_at (started_at),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """)
+        db.commit()
+
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS pomodoro_statistics (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                stat_date DATE NOT NULL,
+                completed_count INT DEFAULT 0,
+                interrupted_count INT DEFAULT 0,
+                total_focus_time INT DEFAULT 0,
+                continuous_days INT DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_user_date (user_id, stat_date),
+                INDEX idx_user_id (user_id),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """)
+        db.commit()
+
         cursor.close()
-        print("✅ 数据库表检查完成")
+        print("数据库表检查完成")
         
     except Exception as e:
-        print(f"⚠️  数据库表初始化警告: {e}")
+        print(f"数据库表初始化警告: {e}")
 
 if __name__ == '__main__':
     import sys

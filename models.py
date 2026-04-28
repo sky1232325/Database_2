@@ -19,7 +19,8 @@ class User(UserMixin):
         self.avatar = user_data.get('avatar', '')
         self.bio = user_data.get('bio', '')
         self.level = user_data.get('level', 1)
-        self.exp = user_data.get('exp', 0)
+        self.exp = user_data.get('exp', user_data.get('experience', 0))
+        self.experience = self.exp
         self.created_at = user_data.get('created_at')
         self.updated_at = user_data.get('updated_at')
     
@@ -50,6 +51,7 @@ class User(UserMixin):
             'bio': self.bio,
             'level': self.level,
             'exp': self.exp,
+            'experience': self.experience,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None
         }
