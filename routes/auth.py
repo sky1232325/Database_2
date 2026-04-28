@@ -109,6 +109,11 @@ def login():
         user_data = cursor.fetchone()
 
         if user_data and check_password_hash(user_data['password'], password):
+            if user_data.get('account_status', 'active') != 'active':
+                flash('账号已被停用，请联系管理员', 'danger')
+                cursor.close()
+                return render_template('login.html')
+
             # 更新最后登录时间
             cursor.execute("""
                 UPDATE users SET updated_at = CURRENT_TIMESTAMP

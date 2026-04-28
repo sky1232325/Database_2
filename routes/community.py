@@ -1,5 +1,5 @@
 """
-学习社区路由
+社区路由
 """
 from flask import Blueprint, render_template, request, jsonify, flash, redirect, url_for
 from flask_login import login_required, current_user
@@ -11,103 +11,148 @@ import bleach
 
 community_bp = Blueprint('community', __name__)
 
+
+def _build_page_range(page: int, total_pages: int):
+    if total_pages <= 1:
+        return [1]
+    start = max(1, page - 2)
+    end = min(total_pages, page + 2)
+    return list(range(start, end + 1))
+
+
 @community_bp.route('/')
 @login_required
 def index():
-    """社区主页"""
+    """社区首页"""
     page = request.args.get('page', 1, type=int)
-    per_page = 12
-    
+    per_page = 8
+    keyword = (request.args.get('q') or '').strip()
+    content_type = (request.args.get('type') or 'all').strip()
+    offset = max(page - 1, 0) * per_page
+
     db = get_db()
     cursor = db.cursor(MySQLdb.cursors.DictCursor)
-    
-    # 获取公开笔记
-    offset = (page - 1) * per_page
-    cursor.execute("""
-        SELECT n.*, u.username, u.nickname,
-               COALESCE(n.view_count, 0) as view_count,
-               COALESCE(n.like_count, 0) as like_count,
-               (SELECT COUNT(*) FROM comments WHERE note_id = n.id) as comment_count
-        FROM notes n
-        JOIN users u ON n.user_id = u.id
-        WHERE n.is_public = TRUE
-        ORDER BY n.created_at DESC
-        LIMIT %s OFFSET %s
-    """, (per_page, offset))
-    
-    shared_notes = cursor.fetchall()
-    
-    # 获取总数
-    cursor.execute("SELECT COUNT(*) as total FROM notes WHERE is_public = TRUE")
-    total = cursor.fetchone()['total']
-    
+
+    shared_notes = []
+    shared_courses = []
+    note_total = 0
+    course_total = 0
+
+    note_where = ["n.is_public = TRUE"]
+    note_params = []
+    if keyword:
+        note_where.append("(n.title LIKE %s OR n.content LIKE %s OR COALESCE(n.keywords, '') LIKE %s)")
+        note_params.extend([f'%{keyword}%', f'%{keyword}%', f'%{keyword}%'])
+
+    course_where = ["v.is_public = TRUE", "v.status = 'active'"]
+    course_params = []
+    if keyword:
+        course_where.append("(v.title LIKE %s OR COALESCE(v.description, '') LIKE %s)")
+        course_params.extend([f'%{keyword}%', f'%{keyword}%'])
+
+    if content_type in ('all', 'note'):
+        cursor.execute(f"""
+            SELECT n.id, n.title, n.summary, n.keywords, n.created_at, n.updated_at,
+                   COALESCE(n.view_count, 0) AS view_count,
+                   COALESCE(n.like_count, 0) AS like_count,
+                   COALESCE(NULLIF(u.nickname, ''), u.username) AS owner_name,
+                   (SELECT COUNT(*) FROM comments WHERE note_id = n.id) AS comment_count
+            FROM notes n
+            JOIN users u ON u.id = n.user_id
+            WHERE {' AND '.join(note_where)}
+            ORDER BY n.updated_at DESC, n.created_at DESC
+            LIMIT %s OFFSET %s
+        """, (*note_params, per_page, offset))
+        shared_notes = cursor.fetchall()
+
+        cursor.execute(f"""
+            SELECT COUNT(*) AS total
+            FROM notes n
+            WHERE {' AND '.join(note_where)}
+        """, tuple(note_params))
+        note_total = int(cursor.fetchone()['total'] or 0)
+
+    if content_type in ('all', 'course'):
+        cursor.execute(f"""
+            SELECT v.id, v.title, v.description, v.thumbnail, v.platform, v.created_at,
+                   v.is_manual_course, v.course_total_pages, v.course_completed_pages,
+                   COALESCE(NULLIF(u.nickname, ''), u.username) AS owner_name,
+                   COALESCE(v.source_video_id, v.id) AS source_root_id,
+                   (
+                       SELECT COUNT(*)
+                       FROM videos c
+                       WHERE c.status = 'active'
+                         AND c.source_video_id = COALESCE(v.source_video_id, v.id)
+                   ) AS clone_count
+            FROM videos v
+            JOIN users u ON u.id = v.user_id
+            WHERE {' AND '.join(course_where)}
+            ORDER BY v.updated_at DESC, v.created_at DESC
+            LIMIT %s OFFSET %s
+        """, (*course_params, per_page, offset))
+        shared_courses = cursor.fetchall()
+
+        cursor.execute(f"""
+            SELECT COUNT(*) AS total
+            FROM videos v
+            WHERE {' AND '.join(course_where)}
+        """, tuple(course_params))
+        course_total = int(cursor.fetchone()['total'] or 0)
+
+    total = max(note_total, course_total) if content_type == 'all' else (note_total if content_type == 'note' else course_total)
+    total_pages = max((total + per_page - 1) // per_page, 1)
+
     cursor.close()
-    
-    # 简单分页对象
-    pagination = None
-    if total > per_page:
-        pagination = {
-            'page': page,
-            'per_page': per_page,
-            'total': total,
-            'has_prev': page > 1,
-            'has_next': page * per_page < total,
-            'prev_num': page - 1 if page > 1 else None,
-            'next_num': page + 1 if page * per_page < total else None
-        }
-    
-    return render_template('community/index.html',
-                         shared_notes=shared_notes,
-                         pagination=pagination)
+
+    return render_template(
+        'community/index.html',
+        shared_notes=shared_notes,
+        shared_courses=shared_courses,
+        keyword=keyword,
+        content_type=content_type,
+        note_total=note_total,
+        course_total=course_total,
+        total_pages=total_pages,
+        page=page,
+        page_numbers=_build_page_range(page, total_pages)
+    )
+
 
 @community_bp.route('/note/<int:note_id>')
 @login_required
 def note_detail(note_id):
-    """笔记详情(社区版)"""
+    """社区笔记详情"""
     db = get_db()
     cursor = db.cursor(MySQLdb.cursors.DictCursor)
-    
-    # 获取笔记
+
     cursor.execute("""
         SELECT n.*, u.username, u.nickname, u.avatar,
-               (SELECT COUNT(*) FROM favorites WHERE note_id = n.id AND type = 'note') as favorite_count,
-               (SELECT COUNT(*) FROM comments WHERE note_id = n.id) as comment_count
+               v.title AS video_title,
+               (SELECT COUNT(*) FROM favorites WHERE note_id = n.id AND type = 'note') AS favorite_count,
+               (SELECT COUNT(*) FROM comments WHERE note_id = n.id) AS comment_count
         FROM notes n
-        JOIN users u ON n.user_id = u.id
+        JOIN users u ON u.id = n.user_id
+        LEFT JOIN videos v ON v.id = n.video_id
         WHERE n.id = %s AND n.is_public = TRUE
     """, (note_id,))
-    
     note = cursor.fetchone()
-    
+
     if not note:
         flash('笔记不存在或未公开', 'danger')
         cursor.close()
         return redirect(url_for('community.index'))
-    
-    # 获取评论
+
     cursor.execute("""
-        SELECT c.*, u.username, u.nickname, u.avatar
-        FROM comments c
-        JOIN users u ON c.user_id = u.id
-        WHERE c.note_id = %s AND c.parent_id IS NULL
-        ORDER BY c.created_at DESC
-    """, (note_id,))
-    
-    comments = cursor.fetchall()
-    
-    # 检查是否已收藏
-    cursor.execute("""
-        SELECT id FROM favorites
+        SELECT id
+        FROM favorites
         WHERE user_id = %s AND note_id = %s AND type = 'note'
     """, (current_user.id, note_id))
-    
     is_favorited = cursor.fetchone() is not None
-    
-    # 增加浏览次数
+
     cursor.execute("UPDATE notes SET view_count = view_count + 1 WHERE id = %s", (note_id,))
     db.commit()
-    
     cursor.close()
+
     content = markdown.markdown(
         note.get('content') or '',
         extensions=['fenced_code', 'tables', 'nl2br']
@@ -117,44 +162,34 @@ def note_detail(note_id):
         tags=['p', 'br', 'strong', 'em', 'u', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
               'ul', 'ol', 'li', 'code', 'pre', 'blockquote', 'a', 'table', 'thead',
               'tbody', 'tr', 'th', 'td'],
-        attributes={'a': ['href', 'title'], 'code': ['class']}
+        attributes={'a': ['href', 'title', 'target', 'rel'], 'code': ['class']}
     )
-    
-    return render_template('community/note_detail.html',
-                         note=note,
-                         comments=comments,
-                         content=content,
-                         is_favorited=is_favorited)
 
-@community_bp.route('/note/<int:note_id>/comment', methods=['POST'])
+    return render_template(
+        'community/note_detail.html',
+        note=note,
+        content=content,
+        is_favorited=is_favorited
+    )
+
+
+@community_bp.route('/course/<int:video_id>/add', methods=['POST'])
 @login_required
-def add_comment(note_id):
-    """添加评论"""
-    content = request.form.get('content', '').strip()
-    parent_id = request.form.get('parent_id', type=int)
-    
-    if not content:
-        return jsonify({'success': False, 'message': '评论内容不能为空'})
-    
-    db = get_db()
-    cursor = db.cursor(MySQLdb.cursors.DictCursor)
-    
-    # 检查笔记是否存在
-    cursor.execute("SELECT id FROM notes WHERE id = %s AND is_public = TRUE", (note_id,))
-    if not cursor.fetchone():
-        cursor.close()
-        return jsonify({'success': False, 'message': '笔记不存在'})
-    
-    # 添加评论
-    cursor.execute("""
-        INSERT INTO comments (user_id, note_id, parent_id, content)
-        VALUES (%s, %s, %s, %s)
-    """, (current_user.id, note_id, parent_id, content))
-    
-    db.commit()
-    cursor.close()
-    
-    return jsonify({'success': True, 'message': '评论添加成功'})
+def add_shared_course(video_id):
+    """将公开课程添加到我的课程"""
+    from .video import _clone_video_to_user
+
+    new_video_id, message = _clone_video_to_user(get_db(), video_id, current_user.id)
+    if not new_video_id:
+        return jsonify({'success': False, 'message': message}), 400
+
+    return jsonify({
+        'success': True,
+        'message': message,
+        'video_id': new_video_id,
+        'redirect_url': url_for('video.detail', video_id=new_video_id)
+    })
+
 
 @community_bp.route('/note/<int:note_id>/like', methods=['POST'])
 @login_required
@@ -164,33 +199,14 @@ def like_note(note_id):
     try:
         liked, like_count = toggle_note_favorite(db, current_user.id, note_id)
         return jsonify({'success': True, 'liked': liked, 'like_count': like_count})
-    except ValueError as e:
-        return jsonify({'success': False, 'message': str(e)})
+    except ValueError as exc:
+        return jsonify({'success': False, 'message': str(exc)})
+
 
 @community_bp.route('/search')
 @login_required
 def search():
-    """搜索社区内容"""
-    keyword = request.args.get('q', '').strip()
-    
+    keyword = (request.args.get('q') or '').strip()
     if not keyword:
         return redirect(url_for('community.index'))
-    
-    db = get_db()
-    cursor = db.cursor(MySQLdb.cursors.DictCursor)
-    
-    # 搜索公开笔记
-    cursor.execute("""
-        SELECT n.*, u.username, u.nickname, u.avatar
-        FROM notes n
-        JOIN users u ON n.user_id = u.id
-        WHERE n.is_public = TRUE 
-        AND (n.title LIKE %s OR n.content LIKE %s OR n.keywords LIKE %s)
-        ORDER BY n.created_at DESC
-        LIMIT 50
-    """, (f'%{keyword}%', f'%{keyword}%', f'%{keyword}%'))
-    
-    notes = cursor.fetchall()
-    cursor.close()
-    
-    return render_template('community/search.html', notes=notes, keyword=keyword)
+    return redirect(url_for('community.index', q=keyword))

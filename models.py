@@ -21,6 +21,7 @@ class User(UserMixin):
         self.level = user_data.get('level', 1)
         self.exp = user_data.get('exp', user_data.get('experience', 0))
         self.experience = self.exp
+        self.account_status = user_data.get('account_status', 'active')
         self.created_at = user_data.get('created_at')
         self.updated_at = user_data.get('updated_at')
     
@@ -30,7 +31,7 @@ class User(UserMixin):
     
     def is_active(self):
         """用户是否激活"""
-        return True
+        return self.account_status == 'active'
     
     def is_authenticated(self):
         """用户是否已认证"""
@@ -52,6 +53,7 @@ class User(UserMixin):
             'level': self.level,
             'exp': self.exp,
             'experience': self.experience,
+            'account_status': self.account_status,
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None
         }

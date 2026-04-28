@@ -97,6 +97,23 @@ class PomodoroService:
         return int(row.get('total_minutes') or 0)
 
     @staticmethod
+    def _calculate_focus_minutes(session: Dict, allow_zero: bool = False) -> int:
+        duration = int(session.get('duration') or 25)
+        started_at = session.get('started_at')
+        if not started_at:
+            return 0 if allow_zero else max(1, duration)
+
+        elapsed_seconds = max(0, int((datetime.now() - started_at).total_seconds()))
+        elapsed_minutes = elapsed_seconds // 60
+        if elapsed_seconds > 0 and elapsed_minutes == 0 and not allow_zero:
+            elapsed_minutes = 1
+
+        if session.get('timer_mode') == 'countdown':
+            elapsed_minutes = min(duration, elapsed_minutes)
+
+        return max(0 if allow_zero else 1, elapsed_minutes)
+
+    @staticmethod
     def _resolve_target(cursor, user_id: int, session: Dict) -> Dict:
         task_type = session.get('task_type') or PomodoroService.TASK_TYPE_CUSTOM
         task_id = session.get('task_id')
@@ -348,9 +365,7 @@ class PomodoroService:
             if session['status'] != PomodoroService.STATUS_WORKING:
                 return {'success': False, 'message': '当前专注不能重复完成'}
 
-            focus_minutes = int(session.get('duration') or 25)
-            if session.get('timer_mode') in ('countup', 'none') and session.get('started_at'):
-                focus_minutes = max(1, int((datetime.now() - session['started_at']).total_seconds() // 60))
+            focus_minutes = PomodoroService._calculate_focus_minutes(session)
 
             study_record = PomodoroService._record_study_minutes(cursor, user_id, session, focus_minutes)
 
@@ -399,6 +414,17 @@ class PomodoroService:
         cursor = conn.cursor()
         try:
             cursor.execute("""
+                SELECT * FROM pomodoro_sessions
+                WHERE id = %s AND user_id = %s AND status = %s
+            """, (session_id, user_id, PomodoroService.STATUS_WORKING))
+            session = cursor.fetchone()
+
+            if not session:
+                return {'success': False, 'message': '专注记录不存在或已结束'}
+
+            focus_minutes = PomodoroService._calculate_focus_minutes(session, allow_zero=True)
+
+            cursor.execute("""
                 UPDATE pomodoro_sessions
                 SET status = %s,
                     interruption_count = interruption_count + 1,
@@ -411,19 +437,16 @@ class PomodoroService:
                 PomodoroService.STATUS_WORKING
             ))
 
-            if cursor.rowcount == 0:
-                return {'success': False, 'message': '专注记录不存在或已结束'}
-
             PomodoroService._upsert_daily_statistics(
                 cursor,
                 user_id=user_id,
                 stat_date=date.today(),
                 completed_delta=0,
                 interrupted_delta=1,
-                focus_time_delta=0
+                focus_time_delta=focus_minutes
             )
             conn.commit()
-            return {'success': True, 'message': '已中断本次专注'}
+            return {'success': True, 'message': '已中断本次专注', 'focus_minutes': focus_minutes}
         except Exception as exc:
             conn.rollback()
             return {'success': False, 'message': str(exc)}

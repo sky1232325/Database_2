@@ -12,12 +12,11 @@
     .video-library-page .page-hero {
         gap: 0.45rem;
         margin-bottom: 0;
-        padding: 1.05rem 1.15rem;
+        padding: 0.95rem 1.05rem;
     }
 
-    .video-library-page .page-hero p {
-        max-width: 760px;
-        line-height: 1.6;
+    .video-library-page .page-hero h1 {
+        margin-bottom: 0;
     }
 
     .video-filter-card .card-body {
@@ -26,18 +25,18 @@
 
     .video-library-summary {
         display: flex;
-        justify-content: space-between;
+        justify-content: flex-start;
         align-items: center;
         gap: 1rem;
         padding: 0 0.2rem;
         color: var(--muted);
-        font-size: 0.9rem;
+        font-size: 0.86rem;
     }
 
     .video-library-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-        gap: 0.85rem;
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+        gap: 0.75rem;
     }
 
     .video-library-card {
@@ -46,7 +45,7 @@
     }
 
     .video-library-cover {
-        height: 138px;
+        height: 122px;
         object-fit: cover;
     }
 
@@ -60,15 +59,15 @@
     .video-library-card .card-body {
         display: flex;
         flex-direction: column;
-        gap: 0.65rem;
-        padding: 0.9rem;
+        gap: 0.55rem;
+        padding: 0.78rem;
     }
 
     .video-library-title {
         margin: 0;
-        font-size: 0.98rem;
-        line-height: 1.35;
-        min-height: 2.7em;
+        font-size: 0.94rem;
+        line-height: 1.3;
+        min-height: 2.45em;
         display: -webkit-box;
         -webkit-line-clamp: 2;
         -webkit-box-orient: vertical;
@@ -78,11 +77,11 @@
     .video-library-desc {
         margin: 0;
         color: var(--muted);
-        font-size: 0.84rem;
-        line-height: 1.45;
-        min-height: 3.7em;
+        font-size: 0.8rem;
+        line-height: 1.4;
+        min-height: 3.35em;
         display: -webkit-box;
-        -webkit-line-clamp: 3;
+        -webkit-line-clamp: 2;
         -webkit-box-orient: vertical;
         overflow: hidden;
     }
@@ -90,14 +89,18 @@
     .video-library-meta {
         display: flex;
         flex-wrap: wrap;
-        gap: 0.4rem;
+        gap: 0.35rem;
     }
 
     .video-library-actions {
         display: grid;
         grid-template-columns: 1fr auto;
-        gap: 0.5rem;
+        gap: 0.4rem;
         margin-top: auto;
+    }
+
+    .video-library-actions .btn.btn-sm {
+        padding: 0.35rem 0.55rem;
     }
 
     .video-library-actions .btn {
@@ -106,27 +109,25 @@
 
     @media (min-width: 1400px) {
         .video-library-grid {
-            grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
         }
     }
 
     @media (max-width: 768px) {
         .video-library-grid {
-            grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-            gap: 0.75rem;
+            grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+            gap: 0.65rem;
         }
 
         .video-library-cover {
-            height: 120px;
+            height: 108px;
         }
 
         .video-library-card .card-body {
-            padding: 0.8rem;
+            padding: 0.72rem;
         }
 
         .video-library-summary {
-            flex-direction: column;
-            align-items: flex-start;
             gap: 0.35rem;
         }
     }
@@ -137,8 +138,7 @@
 <div class="video-library-page">
     <section class="page-hero">
         <span class="eyebrow"><i class="bi bi-collection-play"></i>课程资源库</span>
-        <h1>统一管理视频课程与手动课程</h1>
-        <p>录入资源、查看进度、进入详情页做笔记和复习整理，让同一屏可以看到更多课程。</p>
+        <h1>课程资源</h1>
         <div class="d-flex gap-2 flex-wrap mt-1">
             <a href="{{ url_for('video.add') }}" class="btn btn-primary"><i class="bi bi-plus-circle"></i>添加视频</a>
             <a href="{{ url_for('video.manual_course') }}" class="btn btn-outline-primary"><i class="bi bi-journal-plus"></i>手动课程</a>
@@ -173,7 +173,6 @@
     {% if videos %}
     <div class="video-library-summary">
         <span>共 {{ total_count }} 门课程，当前第 {{ page }} / {{ total_pages }} 页。</span>
-        <span>卡片更紧凑，一页能看到更多条目。</span>
     </div>
 
     <div class="video-library-grid">
@@ -196,6 +195,7 @@
                 <div class="video-library-meta">
                     <span class="badge text-bg-primary">{{ video.platform or '未知平台' }}</span>
                     {% if video.is_manual_course %}<span class="badge text-bg-dark">手动课程</span>{% endif %}
+                    {% if video.is_public %}<span class="badge text-bg-success">已公开</span>{% endif %}
                     {% if video.course_total_pages %}<span class="badge text-bg-info">{{ video.course_completed_pages or 0 }}/{{ video.course_total_pages }} 页</span>{% endif %}
                 </div>
                 <div class="video-library-actions">

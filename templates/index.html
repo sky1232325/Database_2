@@ -4,173 +4,159 @@
 
 {% block extra_css %}
 <style>
-    .home-shell {
+    .landing-page {
         display: grid;
-        gap: 1rem;
+        gap: 0.9rem;
+        min-width: 0;
     }
 
-    .home-hero {
+    .landing-hero {
         display: grid;
-        grid-template-columns: minmax(0, 0.95fr) minmax(420px, 1.05fr);
-        gap: 1rem;
-        align-items: stretch;
+        grid-template-columns: minmax(0, 1.05fr) minmax(360px, 0.95fr);
+        gap: 0.9rem;
+        min-width: 0;
     }
 
-    .home-copy {
-        min-height: 520px;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        padding: 1.4rem;
+    .landing-panel,
+    .landing-grid,
+    .landing-course-list {
+        display: grid;
+        gap: 0.75rem;
+        min-width: 0;
+    }
+
+    .landing-copy {
+        padding: 1.2rem;
         color: #fff;
         border-radius: 8px;
         background:
-            linear-gradient(140deg, rgba(24, 49, 83, 0.96), rgba(15, 139, 141, 0.88)),
-            #183153;
+            radial-gradient(circle at top right, rgba(255, 207, 110, 0.2), transparent 28%),
+            linear-gradient(135deg, rgba(24, 49, 83, 0.97), rgba(15, 139, 141, 0.88));
         box-shadow: var(--shadow);
     }
 
-    .home-copy h1 {
-        max-width: 720px;
-        margin: 1rem 0;
-        font-size: clamp(2.45rem, 5vw, 5rem);
-        line-height: 1.03;
+    .landing-copy h1 {
+        margin: 0.8rem 0 0.9rem;
+        font-size: clamp(2rem, 4vw, 3.7rem);
+        line-height: 1.05;
         font-weight: 900;
-        letter-spacing: 0;
     }
 
-    .home-copy p {
+    .landing-copy p {
+        margin: 0;
         max-width: 680px;
-        color: rgba(255, 255, 255, 0.78);
-        font-size: 1.05rem;
-        line-height: 1.85;
+        color: rgba(255, 255, 255, 0.8);
+        line-height: 1.6;
     }
 
-    .home-actions,
-    .home-kpis,
-    .preview-grid,
-    .module-grid,
-    .course-preview-list {
+    .landing-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.7rem;
+        margin-top: 1rem;
+    }
+
+    .landing-stats {
         display: grid;
-        gap: 0.8rem;
-    }
-
-    .home-actions {
-        grid-template-columns: repeat(2, max-content);
-        align-items: center;
-    }
-
-    .home-kpis {
         grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.7rem;
+        margin-top: 1rem;
     }
 
-    .home-kpi {
-        padding: 0.9rem;
-        border: 1px solid rgba(255, 255, 255, 0.16);
+    .landing-stat {
+        padding: 0.85rem 0.9rem;
+        border: 1px solid rgba(255, 255, 255, 0.12);
         border-radius: 8px;
         background: rgba(255, 255, 255, 0.1);
     }
 
-    .home-kpi strong {
+    .landing-stat strong {
         display: block;
-        font-size: 1.4rem;
+        font-size: 1.35rem;
     }
 
-    .home-kpi span {
+    .landing-stat span {
         display: block;
-        margin-top: 0.25rem;
+        margin-top: 0.18rem;
         color: rgba(255, 255, 255, 0.72);
-        font-size: 0.9rem;
+        font-size: 0.84rem;
     }
 
-    .product-preview {
-        display: grid;
-        gap: 1rem;
+    .landing-preview {
         padding: 1rem;
-    }
-
-    .preview-panel {
-        padding: 1rem;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        background: rgba(255, 255, 255, 0.76);
-    }
-
-    .preview-panel.dark {
-        color: #fff;
-        background: #172339;
     }
 
     .preview-grid {
+        display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.7rem;
     }
 
-    .preview-tile {
-        padding: 0.85rem;
-        border: 1px solid rgba(255, 255, 255, 0.12);
+    .preview-item {
+        padding: 0.9rem;
+        border: 1px solid var(--line);
         border-radius: 8px;
-        background: rgba(255, 255, 255, 0.08);
-    }
-
-    .preview-tile.light {
-        border-color: var(--line);
         background: rgba(238, 245, 255, 0.74);
     }
 
-    .module-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+    .preview-item.dark {
+        color: #fff;
+        border-color: rgba(255, 255, 255, 0.08);
+        background: #172339;
     }
 
-    .module-card {
-        min-height: 178px;
+    .module-grid {
         display: grid;
-        align-content: space-between;
-        gap: 1rem;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.75rem;
+        min-width: 0;
+    }
+
+    .module-card,
+    .course-card {
         padding: 1rem;
         border: 1px solid var(--line);
         border-radius: 8px;
+        background: rgba(255, 255, 255, 0.82);
         color: var(--ink);
-        background: rgba(255, 255, 255, 0.78);
     }
 
     .module-card:hover,
-    .course-preview-row:hover {
+    .course-card:hover {
         color: var(--ink);
-        border-color: rgba(45, 114, 217, 0.28);
+        border-color: rgba(45, 114, 217, 0.24);
         box-shadow: var(--shadow-soft);
     }
 
     .module-card i {
         color: var(--blue);
-        font-size: 1.45rem;
+        font-size: 1.3rem;
     }
 
-    .module-card h2 {
-        margin: 0.6rem 0 0.35rem;
-        font-size: 1.08rem;
+    .module-card h2,
+    .course-card h3 {
+        margin: 0.55rem 0 0.25rem;
+        font-size: 1.02rem;
         font-weight: 850;
     }
 
-    .module-card p {
+    .module-card p,
+    .course-card p {
         margin: 0;
         color: var(--muted);
-        line-height: 1.7;
+        font-size: 0.88rem;
+        line-height: 1.5;
     }
 
-    .course-preview-row {
+    .course-card {
         display: grid;
-        grid-template-columns: 64px minmax(0, 1fr) auto;
-        gap: 0.8rem;
-        align-items: center;
-        padding: 0.85rem;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-        color: var(--ink);
-        background: rgba(255, 255, 255, 0.76);
+        grid-template-columns: 72px minmax(0, 1fr);
+        gap: 0.85rem;
+        align-items: start;
     }
 
-    .course-thumb-mini {
-        width: 64px;
+    .course-thumb {
+        width: 72px;
         aspect-ratio: 1;
         display: grid;
         place-items: center;
@@ -179,28 +165,36 @@
         background: rgba(45, 114, 217, 0.12);
     }
 
-    .course-thumb-mini img {
+    .course-thumb img {
         width: 100%;
         height: 100%;
         object-fit: cover;
     }
 
-    @media (max-width: 1180px) {
-        .home-hero,
+    .course-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        margin-top: 0.5rem;
+    }
+
+    #modules .card-body,
+    #shared-courses .card-body {
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    @media (max-width: 1100px) {
+        .landing-hero,
         .module-grid {
             grid-template-columns: 1fr;
-        }
-
-        .home-copy {
-            min-height: auto;
         }
     }
 
     @media (max-width: 720px) {
-        .home-actions,
-        .home-kpis,
+        .landing-stats,
         .preview-grid,
-        .course-preview-row {
+        .course-card {
             grid-template-columns: 1fr;
         }
     }
@@ -208,62 +202,48 @@
 {% endblock %}
 
 {% block content %}
-<div class="home-shell">
-    <section class="home-hero">
-        <div class="home-copy">
-            <div>
-                <span class="eyebrow bg-white text-dark"><i class="bi bi-journal-check"></i> 智能学习伙伴</span>
-                <h1>把课程、计划、专注和复盘收进同一张学习工作台</h1>
-                <p>从课程资源开始，到学习规划、专注执行、笔记沉淀、错题复盘和统计回看，整个学习流程保持连续。</p>
-                <div class="home-actions">
-                    <a class="btn btn-light" href="{{ url_for('auth.login') }}"><i class="bi bi-box-arrow-in-right"></i>登录</a>
-                    <a class="btn btn-outline-light" href="{{ url_for('auth.register') }}"><i class="bi bi-person-plus"></i>注册</a>
-                </div>
+<div class="landing-page">
+    <section class="landing-hero">
+        <div class="landing-copy">
+            <span class="eyebrow bg-white text-dark"><i class="bi bi-journal-check"></i> 智能学习伙伴</span>
+            <h1>课程、规划、专注、笔记放在同一个学习入口里。</h1>
+            <p>登录后可以管理课程进度、安排学习计划、启动专注、整理笔记和错题、查看统计。</p>
+            <div class="landing-actions">
+                <a class="btn btn-light" href="{{ url_for('auth.login') }}">登录</a>
+                <a class="btn btn-outline-light" href="{{ url_for('auth.register') }}">注册</a>
             </div>
-
-            <div class="home-kpis">
-                <div class="home-kpi"><strong>课程</strong><span>视频与手动课程</span></div>
-                <div class="home-kpi"><strong>计划</strong><span>日历与进度</span></div>
-                <div class="home-kpi"><strong>复盘</strong><span>笔记与错题</span></div>
+            <div class="landing-stats">
+                <div class="landing-stat"><strong>{{ total_users }}</strong><span>活跃用户</span></div>
+                <div class="landing-stat"><strong>{{ total_courses }}</strong><span>课程资源</span></div>
+                <div class="landing-stat"><strong>{{ total_shared_notes }}</strong><span>公开笔记</span></div>
             </div>
         </div>
 
-        <div class="product-preview card">
-            <div class="preview-panel dark">
-                <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
-                    <strong>真实功能预览</strong>
-                    <span class="badge text-bg-light">Preview</span>
+        <div class="card landing-preview">
+            <div class="preview-grid">
+                <div class="preview-item dark">
+                    <small class="text-white-50">今天学习</small>
+                    <div class="fs-2 fw-bold mt-2">2.0h</div>
                 </div>
-                <div class="preview-grid">
-                    <div class="preview-tile">
-                        <small class="text-white-50">今日学习</small>
-                        <div class="fs-2 fw-bold mt-2">2.0h</div>
-                    </div>
-                    <div class="preview-tile">
-                        <small class="text-white-50">专注中</small>
-                        <div class="fs-2 fw-bold mt-2">25:00</div>
-                    </div>
-                    <div class="preview-tile">
-                        <small class="text-white-50">计划进度</small>
-                        <div class="progress mt-3"><div class="progress-bar" style="width: 56%;"></div></div>
-                    </div>
-                    <div class="preview-tile">
-                        <small class="text-white-50">待复盘</small>
-                        <div class="fs-2 fw-bold mt-2">8</div>
-                    </div>
+                <div class="preview-item dark">
+                    <small class="text-white-50">当前专注</small>
+                    <div class="fs-2 fw-bold mt-2">25:00</div>
                 </div>
-            </div>
-
-            <div class="preview-panel">
-                <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
-                    <strong>功能入口</strong>
-                    <span class="text-muted small">登录后使用</span>
+                <div class="preview-item">
+                    <strong>学习规划</strong>
+                    <div class="small text-muted mt-1">目标、计划、日历</div>
                 </div>
-                <div class="preview-grid">
-                    <div class="preview-tile light"><strong>学习规划</strong><div class="small text-muted mt-1">目标、日历、甘特图</div></div>
-                    <div class="preview-tile light"><strong>专注监督</strong><div class="small text-muted mt-1">课程、计划、目标计时</div></div>
-                    <div class="preview-tile light"><strong>学习笔记</strong><div class="small text-muted mt-1">整理、编辑、公开</div></div>
-                    <div class="preview-tile light"><strong>错题本</strong><div class="small text-muted mt-1">复盘队列与掌握度</div></div>
+                <div class="preview-item">
+                    <strong>社区分享</strong>
+                    <div class="small text-muted mt-1">笔记、课程、评论</div>
+                </div>
+                <div class="preview-item">
+                    <strong>错题本</strong>
+                    <div class="small text-muted mt-1">课程绑定与复盘</div>
+                </div>
+                <div class="preview-item">
+                    <strong>学习统计</strong>
+                    <div class="small text-muted mt-1">时长、连续天数、趋势</div>
                 </div>
             </div>
         </div>
@@ -271,74 +251,82 @@
 
     <section class="card" id="modules">
         <div class="card-body">
-            <div class="d-flex justify-content-between align-items-end gap-3 flex-wrap mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-3">
                 <div>
                     <span class="section-chip"><i class="bi bi-grid-3x3-gap"></i> 功能</span>
-                    <h2 class="h4 mt-3 mb-0">按学习流程排开的入口</h2>
                 </div>
             </div>
             <div class="module-grid">
                 <a class="module-card" href="{{ url_for('auth.login') }}">
-                    <div><i class="bi bi-collection-play"></i><h2>课程资源</h2><p>添加外部视频或手动课程，维护进度和资料。</p></div>
-                    <span class="small text-muted">进入</span>
+                    <i class="bi bi-collection-play"></i>
+                    <h2>课程资源</h2>
+                    <p>视频课程与手动课程统一管理。</p>
                 </a>
                 <a class="module-card" href="{{ url_for('auth.login') }}">
-                    <div><i class="bi bi-diagram-3"></i><h2>学习规划</h2><p>从目标生成路线图，再调整成可执行计划。</p></div>
-                    <span class="small text-muted">进入</span>
+                    <i class="bi bi-diagram-3"></i>
+                    <h2>学习规划</h2>
+                    <p>按课程拆解计划，跟踪目标时长。</p>
                 </a>
                 <a class="module-card" href="{{ url_for('auth.login') }}">
-                    <div><i class="bi bi-stopwatch"></i><h2>专注监督</h2><p>普通计时、定目标、养习惯共用一套记录。</p></div>
-                    <span class="small text-muted">进入</span>
+                    <i class="bi bi-stopwatch"></i>
+                    <h2>专注监督</h2>
+                    <p>倒计时、正计时、习惯目标共用记录。</p>
                 </a>
                 <a class="module-card" href="{{ url_for('auth.login') }}">
-                    <div><i class="bi bi-journal-text"></i><h2>学习笔记</h2><p>课程笔记可继续编辑，也可转为公开分享。</p></div>
-                    <span class="small text-muted">进入</span>
+                    <i class="bi bi-journal-text"></i>
+                    <h2>学习笔记</h2>
+                    <p>课程笔记、公开分享、社区互动。</p>
                 </a>
                 <a class="module-card" href="{{ url_for('auth.login') }}">
-                    <div><i class="bi bi-journal-x"></i><h2>错题本</h2><p>记录题目、原因、掌握度和下次复盘日期。</p></div>
-                    <span class="small text-muted">进入</span>
+                    <i class="bi bi-journal-x"></i>
+                    <h2>错题本</h2>
+                    <p>支持课程绑定和复盘安排。</p>
                 </a>
                 <a class="module-card" href="{{ url_for('auth.login') }}">
-                    <div><i class="bi bi-graph-up-arrow"></i><h2>学习统计</h2><p>查看学习时长、连续天数和近期趋势。</p></div>
-                    <span class="small text-muted">进入</span>
+                    <i class="bi bi-graph-up-arrow"></i>
+                    <h2>学习统计</h2>
+                    <p>查看时长、趋势和连续学习情况。</p>
                 </a>
             </div>
         </div>
     </section>
 
-    <section class="card" id="courses">
+    <section class="card" id="shared-courses">
         <div class="card-body">
-            <div class="d-flex justify-content-between align-items-end gap-3 flex-wrap mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-3">
                 <div>
-                    <span class="section-chip"><i class="bi bi-clock-history"></i> 最近资源</span>
-                    <h2 class="h4 mt-3 mb-0">课程样例</h2>
+                    <span class="section-chip"><i class="bi bi-globe2"></i> 公开课程</span>
                 </div>
+                <a class="btn btn-sm btn-outline-primary" href="{{ url_for('auth.login') }}">登录后查看社区</a>
             </div>
-            <div class="course-preview-list">
+            <div class="landing-course-list">
                 {% for video in featured_videos %}
-                <article class="course-preview-row">
-                    <div class="course-thumb-mini">
+                <article class="course-card">
+                    <div class="course-thumb">
                         {% if video.thumbnail %}
                         <img src="{{ video.thumbnail }}" alt="{{ video.title }}" referrerpolicy="no-referrer" loading="lazy" decoding="async">
                         {% else %}
-                        <i class="bi bi-play-btn text-primary fs-4"></i>
+                        <i class="bi bi-play-btn text-primary fs-3"></i>
                         {% endif %}
                     </div>
                     <div>
-                        <strong>{{ video.title }}</strong>
-                        <div class="small text-muted mt-1">{{ video.platform or '课程' }}</div>
+                        <h3>{{ video.title }}</h3>
+                        <p>{{ video.description[:72] if video.description else '公开课程，可加入自己的课程列表。' }}</p>
+                        <div class="course-meta">
+                            <span class="badge text-bg-light">{{ video.platform or '课程' }}</span>
+                            <span class="badge text-bg-light">{{ video.owner_name }}</span>
+                            {% if video.is_manual_course %}
+                            <span class="badge text-bg-light">手动课程</span>
+                            {% endif %}
+                        </div>
                     </div>
-                    <i class="bi bi-arrow-right-short fs-3 text-primary"></i>
                 </article>
                 {% else %}
-                <article class="course-preview-row">
-                    <div class="course-thumb-mini"><i class="bi bi-inboxes text-primary fs-4"></i></div>
-                    <div>
-                        <strong>还没有课程</strong>
-                        <div class="small text-muted mt-1">登录后可以添加课程资源。</div>
-                    </div>
-                    <i class="bi bi-arrow-right-short fs-3 text-primary"></i>
-                </article>
+                <div class="empty-panel">
+                    <div class="display-icon"><i class="bi bi-inboxes"></i></div>
+                    <h4>还没有公开课程</h4>
+                    <p class="text-muted">登录后可以公开自己的课程。</p>
+                </div>
                 {% endfor %}
             </div>
         </div>

@@ -362,7 +362,7 @@
 
         tesseractLoader = new Promise((resolve, reject) => {
             const script = document.createElement('script');
-            script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+            script.src = "{{ url_for('static', filename='vendor/marked/tesseract.min.js') }}";
             script.onload = () => resolve(window.Tesseract);
             script.onerror = () => reject(new Error('OCR 脚本加载失败'));
             document.head.appendChild(script);

@@ -12,6 +12,7 @@ from flask_login import LoginManager, login_required, current_user
 from config import Config
 import MySQLdb.cursors
 from services.pomodoro_service import PomodoroService
+from werkzeug.security import generate_password_hash
 
 # 创建Flask应用
 app = Flask(__name__)
@@ -76,7 +77,7 @@ def load_user(user_id):
     cursor.execute("SELECT * FROM users WHERE id = %s", (user_id,))
     user_data = cursor.fetchone()
     cursor.close()
-    if user_data:
+    if user_data and user_data.get('account_status', 'active') == 'active':
         return User(user_data)
     return None
 
@@ -131,24 +132,43 @@ def index():
     if current_user.is_authenticated:
         return redirect(url_for('dashboard'))
     
-    # 获取一些公开的精选视频(如果有的话)
+    # 获取公开课程用于首页展示
     db = get_db()
     cursor = db.cursor()
     
-    # 获取最新的8个视频作为展示
+    # 获取最新公开课程作为展示
     cursor.execute("""
-        SELECT id, title, description, thumbnail, platform, created_at
-        FROM videos 
-        WHERE status = 'active'
-        ORDER BY created_at DESC 
-        LIMIT 8
+        SELECT v.id, v.title, v.description, v.thumbnail, v.platform, v.created_at,
+               v.is_manual_course, v.course_total_pages, v.course_completed_pages,
+               COALESCE(NULLIF(u.nickname, ''), u.username) AS owner_name
+        FROM videos v
+        JOIN users u ON u.id = v.user_id
+        WHERE v.status = 'active'
+          AND v.is_public = TRUE
+        ORDER BY v.updated_at DESC, v.created_at DESC
+        LIMIT 6
     """)
     
     featured_videos = cursor.fetchall()
+
+    cursor.execute("SELECT COUNT(*) AS count FROM users WHERE COALESCE(account_status, 'active') = 'active'")
+    total_users = cursor.fetchone()['count']
+
+    cursor.execute("SELECT COUNT(*) AS count FROM videos WHERE status = 'active'")
+    total_courses = cursor.fetchone()['count']
+
+    cursor.execute("SELECT COUNT(*) AS count FROM notes WHERE is_public = TRUE")
+    total_shared_notes = cursor.fetchone()['count']
     
     cursor.close()
     
-    return render_template('index.html', featured_videos=featured_videos)
+    return render_template(
+        'index.html',
+        featured_videos=featured_videos,
+        total_users=total_users,
+        total_courses=total_courses,
+        total_shared_notes=total_shared_notes
+    )
 
 @app.route('/test-study-tracking')
 def test_study_tracking():
@@ -803,7 +823,26 @@ def init_database_tables():
         ensure_column('videos', 'course_completed_pages', "INT NOT NULL DEFAULT 0")
         ensure_column('videos', 'progress_updated_at', "DATETIME NULL")
         ensure_column('videos', 'book_id', "INT NULL")
+        ensure_column('videos', 'is_public', "BOOLEAN NOT NULL DEFAULT FALSE")
+        ensure_column('videos', 'source_video_id', "INT NULL")
         ensure_index('videos', 'idx_book_id', "(book_id)")
+        ensure_index('videos', 'idx_source_video_id', "(source_video_id)")
+
+        ensure_column('users', 'account_status', "VARCHAR(20) NOT NULL DEFAULT 'active'")
+
+        cursor.execute("SELECT id FROM users WHERE username = 'admin' LIMIT 1")
+        if not cursor.fetchone():
+            cursor.execute("""
+                INSERT INTO users (username, email, password, nickname, account_status)
+                VALUES (%s, %s, %s, %s, %s)
+            """, (
+                'admin',
+                'admin@example.com',
+                generate_password_hash('admin123'),
+                '管理员',
+                'active'
+            ))
+            db.commit()
 
         ensure_column('notes', 'summary', "TEXT NULL")
         ensure_column('notes', 'keywords', "VARCHAR(255) NULL")

@@ -5,8 +5,7 @@
 {% block content %}
 <section class="page-hero">
     <span class="eyebrow">学习统计</span>
-    <h1 class="mt-3">把总量、趋势和近期记录放到同一层</h1>
-    <p>这里主要用来看投入节奏、平台分布和最近学习记录，和工作台、规划页保持同一套布局风格。</p>
+    <h1 class="mt-3">学习统计</h1>
 </section>
 
 <div class="metric-grid mb-4">
@@ -117,7 +116,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.js') }}"></script>
 <script>
 (() => {
     new Chart(document.getElementById('trendChart'), {

@@ -1,151 +1,231 @@
 {% extends "base.html" %}
 
-{% block title %}学习社区 - {{ super() }}{% endblock %}
+{% block title %}社区 - {{ app_name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .community-shell {
+        display: grid;
+        gap: 0.9rem;
+    }
+
+    .community-toolbar .card-body,
+    .community-card {
+        padding: 1rem;
+    }
+
+    .community-section {
+        display: grid;
+        gap: 0.75rem;
+    }
+
+    .community-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+    }
+
+    .community-card {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.84);
+    }
+
+    .community-meta,
+    .community-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        align-items: center;
+    }
+
+    .community-course {
+        display: grid;
+        grid-template-columns: 72px minmax(0, 1fr);
+        gap: 0.85rem;
+    }
+
+    .community-thumb {
+        width: 72px;
+        aspect-ratio: 1;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        border-radius: 8px;
+        background: rgba(45, 114, 217, 0.12);
+    }
+
+    .community-thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    @media (max-width: 900px) {
+        .community-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .community-course {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+{% endblock %}
 
 {% block content %}
-<div class="container mt-4">
-    <h2 class="mb-4"><i class="bi bi-people"></i> 学习社区</h2>
-    
-    <!-- 搜索和筛选 -->
-    <div class="card mb-4">
+<div class="community-shell">
+    <section class="page-hero">
+        <span class="eyebrow"><i class="bi bi-people"></i> 社区</span>
+        <h1>公开笔记和公开课程</h1>
+    </section>
+
+    <section class="card community-toolbar">
         <div class="card-body">
-            <form method="GET" action="{{ url_for('community.index') }}" class="row g-3">
-                <div class="col-md-6">
-                    <input type="text" name="keyword" class="form-control" 
-                           placeholder="搜索笔记或用户..." 
-                           value="{{ request.args.get('keyword', '') }}">
+            <form method="GET" action="{{ url_for('community.index') }}" class="row g-2">
+                <div class="col-lg-6">
+                    <input type="text" name="q" class="form-control" value="{{ keyword }}" placeholder="搜索课程或笔记">
                 </div>
-                <div class="col-md-3">
+                <div class="col-lg-3">
                     <select name="type" class="form-select">
-                        <option value="">全部类型</option>
-                        <option value="note" {% if request.args.get('type')=='note' %}selected{% endif %}>笔记</option>
-                        <option value="discussion" {% if request.args.get('type')=='discussion' %}selected{% endif %}>讨论</option>
+                        <option value="all" {% if content_type == 'all' %}selected{% endif %}>全部</option>
+                        <option value="course" {% if content_type == 'course' %}selected{% endif %}>课程</option>
+                        <option value="note" {% if content_type == 'note' %}selected{% endif %}>笔记</option>
                     </select>
                 </div>
-                <div class="col-md-3">
-                    <button type="submit" class="btn btn-primary w-100">
-                        <i class="bi bi-search"></i> 搜索
-                    </button>
+                <div class="col-lg-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary flex-fill">筛选</button>
+                    <a href="{{ url_for('community.index') }}" class="btn btn-outline-secondary">重置</a>
                 </div>
             </form>
-        </div>
-    </div>
-    
-    <!-- 分享的笔记列表 -->
-    <div class="row">
-        {% for note in shared_notes %}
-        <div class="col-md-6 mb-4">
-            <div class="card h-100">
-                <div class="card-header">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <i class="bi bi-person-circle"></i>
-                            <strong>{{ note.username }}</strong>
-                        </div>
-                        <small class="text-muted">{{ note.created_at }}</small>
-                    </div>
-                </div>
-                <div class="card-body">
-                    <h5 class="card-title">
-                        <a href="{{ url_for('community.note_detail', note_id=note.id) }}">
-                            {{ note.title }}
-                        </a>
-                    </h5>
-                    {% if note.summary %}
-                    <p class="card-text text-muted">{{ note.summary[:150] }}...</p>
-                    {% endif %}
-                    
-                    <!-- 关键词标签 -->
-                    {% if note.keywords %}
-                    <div class="mb-2">
-                        {% for keyword in note.keywords.split(',')[:5] %}
-                        <span class="badge bg-secondary">{{ keyword.strip() }}</span>
-                        {% endfor %}
-                    </div>
-                    {% endif %}
-                    
-                    <!-- 互动统计 -->
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <span class="text-muted me-3">
-                                <i class="bi bi-eye"></i> {{ note.view_count or 0 }}
-                            </span>
-                            <span class="text-muted me-3">
-                                <i class="bi bi-heart"></i> {{ note.like_count or 0 }}
-                            </span>
-                            <span class="text-muted">
-                                <i class="bi bi-chat"></i> {{ note.comment_count or 0 }}
-                            </span>
-                        </div>
-                        <div>
-                            <button class="btn btn-sm btn-outline-danger" 
-                                    onclick="toggleLike({{ note.id }}, this)">
-                                <i class="bi bi-heart"></i> 点赞
-                            </button>
-                        </div>
-                    </div>
-                </div>
+            <div class="community-meta mt-3 text-muted small">
+                <span>公开课程 {{ course_total }}</span>
+                <span>公开笔记 {{ note_total }}</span>
             </div>
         </div>
-        {% else %}
-        <div class="col-12">
-            <div class="alert alert-info text-center">
-                <i class="bi bi-info-circle"></i> 暂无分享内容,快去创建笔记并设为公开吧!
-            </div>
+    </section>
+
+    {% if content_type in ('all', 'course') %}
+    <section class="community-section">
+        <div class="d-flex justify-content-between align-items-center">
+            <span class="section-chip"><i class="bi bi-collection-play"></i> 公开课程</span>
         </div>
-        {% endfor %}
-    </div>
-    
-    <!-- 分页 -->
-    {% if pagination %}
-    <nav aria-label="页码导航">
-        <ul class="pagination justify-content-center">
-            <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
-                <a class="page-link" href="{{ url_for('community.index', page=pagination.prev_num) }}">上一页</a>
-            </li>
-            {% for page_num in pagination.iter_pages() %}
-                {% if page_num %}
-                <li class="page-item {% if page_num == pagination.page %}active{% endif %}">
-                    <a class="page-link" href="{{ url_for('community.index', page=page_num) }}">{{ page_num }}</a>
-                </li>
-                {% else %}
-                <li class="page-item disabled"><a class="page-link">...</a></li>
-                {% endif %}
+        <div class="community-grid">
+            {% for course in shared_courses %}
+            <article class="community-card community-course">
+                <div class="community-thumb">
+                    {% if course.thumbnail %}
+                    <img src="{{ course.thumbnail }}" alt="{{ course.title }}" referrerpolicy="no-referrer" loading="lazy" decoding="async">
+                    {% else %}
+                    <i class="bi bi-play-btn fs-3 text-primary"></i>
+                    {% endif %}
+                </div>
+                <div>
+                    <div class="community-meta mb-2">
+                        <span class="badge text-bg-light">{{ course.platform or '课程' }}</span>
+                        <span class="badge text-bg-light">{{ course.owner_name }}</span>
+                        {% if course.is_manual_course %}
+                        <span class="badge text-bg-light">手动课程</span>
+                        {% endif %}
+                    </div>
+                    <h3 class="h6 mb-2">{{ course.title }}</h3>
+                    <p class="mb-3">{{ course.description[:120] if course.description else '公开课程，可直接添加到自己的课程列表。' }}</p>
+                    <div class="community-actions small text-muted mb-3">
+                        <span>被添加 {{ course.clone_count or 0 }} 次</span>
+                        {% if course.course_total_pages %}
+                        <span>总页数 {{ course.course_total_pages }}</span>
+                        {% endif %}
+                    </div>
+                    <div class="community-actions">
+                        <button class="btn btn-sm btn-primary" type="button" onclick="addSharedCourse({{ course.id }}, this)">添加到我的课程</button>
+                    </div>
+                </div>
+            </article>
+            {% else %}
+            <div class="empty-panel">
+                <div class="display-icon"><i class="bi bi-inboxes"></i></div>
+                <h4>还没有公开课程</h4>
+                <p class="text-muted">可以在课程详情页将自己的课程公开到社区。</p>
+            </div>
             {% endfor %}
-            <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
-                <a class="page-link" href="{{ url_for('community.index', page=pagination.next_num) }}">下一页</a>
+        </div>
+    </section>
+    {% endif %}
+
+    {% if content_type in ('all', 'note') %}
+    <section class="community-section">
+        <div class="d-flex justify-content-between align-items-center">
+            <span class="section-chip"><i class="bi bi-journal-text"></i> 公开笔记</span>
+        </div>
+        <div class="community-grid">
+            {% for note in shared_notes %}
+            <article class="community-card">
+                <div class="community-meta mb-2">
+                    <span class="badge text-bg-light">{{ note.owner_name }}</span>
+                    <span class="small text-muted">{{ note.created_at.strftime('%Y-%m-%d') if note.created_at else '' }}</span>
+                </div>
+                <h3 class="h6 mb-2">
+                    <a href="{{ url_for('community.note_detail', note_id=note.id) }}">{{ note.title }}</a>
+                </h3>
+                <p class="mb-3">{{ note.summary[:120] if note.summary else '公开笔记' }}</p>
+                <div class="community-meta small text-muted">
+                    <span><i class="bi bi-eye"></i> {{ note.view_count or 0 }}</span>
+                    <span><i class="bi bi-heart"></i> {{ note.like_count or 0 }}</span>
+                    <span><i class="bi bi-chat"></i> {{ note.comment_count or 0 }}</span>
+                </div>
+            </article>
+            {% else %}
+            <div class="empty-panel">
+                <div class="display-icon"><i class="bi bi-journal"></i></div>
+                <h4>还没有公开笔记</h4>
+                <p class="text-muted">可以在笔记详情页公开自己的笔记。</p>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    {% if total_pages > 1 %}
+    <nav aria-label="社区分页">
+        <ul class="pagination justify-content-center mb-0">
+            <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+                <a class="page-link" href="{{ url_for('community.index', page=page-1, q=keyword, type=content_type) }}">上一页</a>
+            </li>
+            {% for num in page_numbers %}
+            <li class="page-item {% if num == page %}active{% endif %}">
+                <a class="page-link" href="{{ url_for('community.index', page=num, q=keyword, type=content_type) }}">{{ num }}</a>
+            </li>
+            {% endfor %}
+            <li class="page-item {% if page >= total_pages %}disabled{% endif %}">
+                <a class="page-link" href="{{ url_for('community.index', page=page+1, q=keyword, type=content_type) }}">下一页</a>
             </li>
         </ul>
     </nav>
     {% endif %}
 </div>
+{% endblock %}
 
+{% block extra_js %}
 <script>
-function toggleLike(noteId, button) {
-    fetch(`/community/note/${noteId}/like`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
+async function addSharedCourse(courseId, button) {
+    const originalText = button.textContent;
+    button.disabled = true;
+    button.textContent = '添加中...';
+    try {
+        const response = await fetch(`/community/course/${courseId}/add`, { method: 'POST' });
+        const data = await response.json();
+        if (!response.ok || !data.success) {
+            throw new Error(data.message || '添加失败');
         }
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            const icon = button.querySelector('i');
-            if (data.liked) {
-                icon.classList.remove('bi-heart');
-                icon.classList.add('bi-heart-fill');
-                button.classList.remove('btn-outline-danger');
-                button.classList.add('btn-danger');
-            } else {
-                icon.classList.remove('bi-heart-fill');
-                icon.classList.add('bi-heart');
-                button.classList.remove('btn-danger');
-                button.classList.add('btn-outline-danger');
-            }
+        button.textContent = '已添加';
+        if (window.showNotification) {
+            window.showNotification('success', data.message || '课程已添加');
         }
-    })
-    .catch(error => console.error('Error:', error));
+    } catch (error) {
+        button.disabled = false;
+        button.textContent = originalText;
+        alert(error.message || '添加失败');
+    }
 }
 </script>
 {% endblock %}

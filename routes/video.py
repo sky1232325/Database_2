@@ -60,6 +60,90 @@ def _build_stream_proxy_response(stream_info):
         direct_passthrough=True
     )
 
+
+def _clone_video_to_user(db, source_video_id: int, target_user_id: int):
+    cursor = db.cursor()
+    try:
+        cursor.execute("""
+            SELECT *
+            FROM videos
+            WHERE id = %s AND status = 'active' AND is_public = TRUE
+        """, (source_video_id,))
+        source_video = cursor.fetchone()
+        if not source_video:
+            return None, '课程不存在或未公开'
+
+        origin_id = source_video.get('source_video_id') or source_video['id']
+        cursor.execute("""
+            SELECT id
+            FROM videos
+            WHERE user_id = %s
+              AND status = 'active'
+              AND (id = %s OR source_video_id = %s)
+            LIMIT 1
+        """, (target_user_id, origin_id, origin_id))
+        existing = cursor.fetchone()
+        if existing:
+            return existing['id'], '该课程已在你的课程列表中'
+
+        cursor.execute("""
+            INSERT INTO videos
+            (user_id, title, description, url, thumbnail, cover_image, platform, duration,
+             is_series, total_episodes, is_downloaded, local_path, is_manual_course,
+             course_total_pages, course_completed_pages, progress_updated_at, book_id,
+             status, view_count, like_count, is_public, source_video_id)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                    NOW(), NULL, 'active', 0, 0, FALSE, %s)
+        """, (
+            target_user_id,
+            source_video['title'],
+            source_video.get('description'),
+            source_video['url'],
+            source_video.get('thumbnail'),
+            source_video.get('cover_image'),
+            source_video.get('platform'),
+            source_video.get('duration'),
+            bool(source_video.get('is_series')),
+            int(source_video.get('total_episodes') or 1),
+            False,
+            None,
+            bool(source_video.get('is_manual_course')),
+            int(source_video.get('course_total_pages') or 0),
+            0,
+            origin_id
+        ))
+        new_video_id = cursor.lastrowid
+
+        cursor.execute("""
+            SELECT episode_number, title, url, duration, thumbnail, description
+            FROM video_episodes
+            WHERE video_id = %s
+            ORDER BY episode_number ASC
+        """, (source_video['id'],))
+        episodes = cursor.fetchall()
+        for episode in episodes:
+            cursor.execute("""
+                INSERT INTO video_episodes
+                (video_id, episode_number, title, url, duration, thumbnail, description)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+            """, (
+                new_video_id,
+                episode['episode_number'],
+                episode.get('title'),
+                episode['url'],
+                episode.get('duration'),
+                episode.get('thumbnail'),
+                episode.get('description')
+            ))
+
+        db.commit()
+        return new_video_id, '课程已添加到你的课程列表'
+    except Exception as exc:
+        db.rollback()
+        return None, str(exc)
+    finally:
+        cursor.close()
+
 @video_bp.route('/')
 @login_required
 def index():
@@ -582,6 +666,56 @@ def detail(video_id):
                          active_episode_id=active_episode_id,
                          books=books,
                          format_duration=format_duration)
+
+
+@video_bp.route('/<int:video_id>/toggle-public', methods=['POST'])
+@login_required
+def toggle_public(video_id):
+    """公开或取消公开课程"""
+    db = get_db()
+    cursor = db.cursor()
+    try:
+        cursor.execute("""
+            SELECT id, title, is_public
+            FROM videos
+            WHERE id = %s AND user_id = %s AND status = 'active'
+        """, (video_id, current_user.id))
+        video = cursor.fetchone()
+        if not video:
+            return jsonify({'success': False, 'message': '课程不存在'}), 404
+
+        new_value = 0 if video.get('is_public') else 1
+        cursor.execute("""
+            UPDATE videos
+            SET is_public = %s, updated_at = CURRENT_TIMESTAMP
+            WHERE id = %s
+        """, (new_value, video_id))
+        db.commit()
+        return jsonify({
+            'success': True,
+            'message': '课程已公开到社区' if new_value else '课程已取消公开',
+            'is_public': bool(new_value)
+        })
+    except Exception as exc:
+        db.rollback()
+        return jsonify({'success': False, 'message': str(exc)}), 500
+    finally:
+        cursor.close()
+
+
+@video_bp.route('/<int:video_id>/clone', methods=['POST'])
+@login_required
+def clone_public_course(video_id):
+    """复制公开课程到当前用户"""
+    new_video_id, message = _clone_video_to_user(get_db(), video_id, current_user.id)
+    if not new_video_id:
+        return jsonify({'success': False, 'message': message}), 400
+    return jsonify({
+        'success': True,
+        'message': message,
+        'video_id': new_video_id,
+        'redirect_url': url_for('video.detail', video_id=new_video_id)
+    })
 
 
 @video_bp.route('/<int:video_id>/course-progress', methods=['POST'])

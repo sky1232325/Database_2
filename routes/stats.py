@@ -1100,6 +1100,9 @@ def admin_showcase():
     cursor.execute("SELECT COUNT(*) AS count FROM users")
     total_users = cursor.fetchone()['count']
 
+    cursor.execute("SELECT COUNT(*) AS count FROM users WHERE COALESCE(account_status, 'active') = 'active'")
+    active_users = cursor.fetchone()['count']
+
     cursor.execute("SELECT COUNT(*) AS count FROM videos WHERE status = 'active'")
     total_videos = cursor.fetchone()['count']
 
@@ -1164,11 +1167,40 @@ def admin_showcase():
     weak_labels = [row['knowledge_point'] for row in weak_rows]
     weak_data = [int(row['count'] or 0) for row in weak_rows]
 
+    cursor.execute("""
+        SELECT u.id, u.username, u.email, u.nickname, u.level, u.exp,
+               COALESCE(u.account_status, 'active') AS account_status,
+               COALESCE(video_stats.video_count, 0) AS video_count,
+               COALESCE(note_stats.note_count, 0) AS note_count,
+               COALESCE(study_stats.study_minutes, 0) AS study_minutes
+        FROM users u
+        LEFT JOIN (
+            SELECT user_id, COUNT(*) AS video_count
+            FROM videos
+            WHERE status = 'active'
+            GROUP BY user_id
+        ) AS video_stats ON video_stats.user_id = u.id
+        LEFT JOIN (
+            SELECT user_id, COUNT(*) AS note_count
+            FROM notes
+            GROUP BY user_id
+        ) AS note_stats ON note_stats.user_id = u.id
+        LEFT JOIN (
+            SELECT user_id, COALESCE(SUM(duration), 0) AS study_minutes
+            FROM study_records
+            GROUP BY user_id
+        ) AS study_stats ON study_stats.user_id = u.id
+        ORDER BY u.updated_at DESC, u.id DESC
+        LIMIT 20
+    """)
+    user_rows = cursor.fetchall()
+
     cursor.close()
 
     return render_template(
         'stats/admin.html',
         total_users=total_users,
+        active_users=active_users,
         total_videos=total_videos,
         total_notes=total_notes,
         total_plans=total_plans,
@@ -1180,7 +1212,60 @@ def admin_showcase():
         top_users=top_users,
         weak_labels=weak_labels,
         weak_data=weak_data,
+        user_rows=user_rows,
         can_manage=is_admin()
     )
+
+
+@stats_bp.route('/admin/users/<int:user_id>/action', methods=['POST'])
+@login_required
+def admin_user_action(user_id):
+    if not is_admin():
+        flash('只有管理员可以访问管理后台', 'warning')
+        return redirect(url_for('dashboard'))
+
+    action = (request.form.get('action') or '').strip()
+    db = get_db()
+    cursor = db.cursor()
+    try:
+        cursor.execute("""
+            SELECT id, username, COALESCE(account_status, 'active') AS account_status
+            FROM users
+            WHERE id = %s
+        """, (user_id,))
+        user = cursor.fetchone()
+        if not user:
+            flash('用户不存在', 'danger')
+            return redirect(url_for('stats.admin_showcase'))
+
+        if user['username'].lower() == 'admin' and action in {'suspend', 'clear_public'}:
+            flash('不能对管理员执行该操作', 'warning')
+            return redirect(url_for('stats.admin_showcase'))
+
+        if action == 'suspend':
+            cursor.execute("UPDATE users SET account_status = 'suspended' WHERE id = %s", (user_id,))
+            flash(f"已停用用户 {user['username']}", 'warning')
+        elif action == 'activate':
+            cursor.execute("UPDATE users SET account_status = 'active' WHERE id = %s", (user_id,))
+            flash(f"已恢复用户 {user['username']}", 'success')
+        elif action == 'reset_exp':
+            cursor.execute("UPDATE users SET exp = 0, level = 1 WHERE id = %s", (user_id,))
+            flash(f"已重置用户 {user['username']} 的等级和经验", 'info')
+        elif action == 'clear_public':
+            cursor.execute("UPDATE notes SET is_public = FALSE WHERE user_id = %s", (user_id,))
+            cursor.execute("UPDATE videos SET is_public = FALSE WHERE user_id = %s", (user_id,))
+            flash(f"已下线用户 {user['username']} 的公开内容", 'info')
+        else:
+            flash('不支持的操作', 'danger')
+            return redirect(url_for('stats.admin_showcase'))
+
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        flash(f'操作失败：{exc}', 'danger')
+    finally:
+        cursor.close()
+
+    return redirect(url_for('stats.admin_showcase'))
 
 

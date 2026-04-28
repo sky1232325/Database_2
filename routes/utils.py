@@ -96,7 +96,7 @@ def token_required(f):
             user = cursor.fetchone()
             cursor.close()
             
-            if not user:
+            if not user or user.get('account_status', 'active') != 'active':
                 return jsonify({
                     'success': False,
                     'message': '用户不存在或已禁用'

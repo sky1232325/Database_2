@@ -60,6 +60,13 @@ def api_login():
                 'message': '用户名或密码错误'
             }), 401
 
+        if user.get('account_status', 'active') != 'active':
+            cursor.close()
+            return jsonify({
+                'success': False,
+                'message': '账号已被停用，请联系管理员'
+            }), 403
+
         # 验证密码
         if not check_password_hash(user['password'], password):
             cursor.close()

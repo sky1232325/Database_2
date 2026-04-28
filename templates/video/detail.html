@@ -143,6 +143,11 @@
                 <div class="d-flex flex-wrap gap-2">
                     <a href="{{ url_for('note.create', video_id=video.id) }}" class="btn btn-brand rounded-pill px-4">记笔记</a>
                     <button type="button" class="btn btn-outline-primary rounded-pill px-4" id="openVideoAi">学习助手</button>
+                    {% if video.user_id == current_user.id %}
+                    <button type="button" class="btn {{ 'btn-outline-secondary' if video.is_public else 'btn-outline-success' }} rounded-pill px-4" id="toggleCoursePublicBtn" onclick="toggleCoursePublic()">
+                        {{ '取消公开' if video.is_public else '公开到社区' }}
+                    </button>
+                    {% endif %}
                     <a href="{{ video.url }}" target="_blank" class="btn btn-outline-secondary rounded-pill px-4">打开原页面</a>
                     <button type="button" class="btn btn-outline-danger rounded-pill px-4" onclick="deleteVideo({{ video.id }})">删除</button>
                 </div>
@@ -778,6 +783,23 @@ function deleteVideo(id) {
                 return;
             }
             showToast(data.message || '删除失败', 'danger');
+        });
+}
+
+function toggleCoursePublic() {
+    fetch(`/video/${videoId}/toggle-public`, { method: 'POST' })
+        .then((r) => r.json())
+        .then((data) => {
+            if (!data.success) {
+                showToast(data.message || '操作失败', 'danger');
+                return;
+            }
+
+            const btn = document.getElementById('toggleCoursePublicBtn');
+            btn.textContent = data.is_public ? '取消公开' : '公开到社区';
+            btn.classList.toggle('btn-outline-success', !data.is_public);
+            btn.classList.toggle('btn-outline-secondary', data.is_public);
+            showToast(data.message || '已更新', 'success');
         });
 }
 
