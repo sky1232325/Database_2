@@ -18,6 +18,10 @@ def start_pomodoro():
     task_id = data.get('task_id')
     duration = int(data.get('duration', 25))
     white_noise = data.get('white_noise', 'none')
+    timer_mode = data.get('timer_mode', 'countdown')
+    goal_type = data.get('goal_type', 'normal')
+    goal_target_hours = data.get('goal_target_hours')
+    goal_deadline = data.get('goal_deadline') or None
 
     if duration not in [15, 25, 30, 45, 60]:
         return jsonify({'success': False, 'message': '时长必须是 15/25/30/45/60 分钟之一'}), 400
@@ -32,7 +36,11 @@ def start_pomodoro():
         task_type=task_type,
         task_id=task_id,
         duration=duration,
-        white_noise=white_noise
+        white_noise=white_noise,
+        timer_mode=timer_mode,
+        goal_type=goal_type,
+        goal_target_hours=goal_target_hours,
+        goal_deadline=goal_deadline
     )
     return jsonify(result), 200 if result.get('success') else 400
 
@@ -55,6 +63,8 @@ def interrupt_pomodoro(session_id):
 @login_required
 def get_current_session():
     current_session = PomodoroService.get_current_session(get_db(), current_user.id)
+    if current_session and 'session_id' not in current_session:
+        current_session['session_id'] = current_session.get('id')
     return jsonify({
         'success': True,
         'session': current_session,

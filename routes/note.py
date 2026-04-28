@@ -342,3 +342,26 @@ def delete(id):
     cursor.close()
     
     return jsonify({'success': True, 'message': '笔记已删除'})
+
+
+@note_bp.route('/<int:id>/toggle-public', methods=['POST'])
+@login_required
+def toggle_public(id):
+    """公开或取消公开笔记"""
+    db = get_db()
+    cursor = db.cursor(MySQLdb.cursors.DictCursor)
+    cursor.execute("SELECT id, is_public FROM notes WHERE id = %s AND user_id = %s", (id, current_user.id))
+    note = cursor.fetchone()
+    if not note:
+        cursor.close()
+        return jsonify({'success': False, 'message': '笔记不存在或无权操作'}), 404
+
+    new_value = 0 if note.get('is_public') else 1
+    cursor.execute("UPDATE notes SET is_public = %s, updated_at = CURRENT_TIMESTAMP WHERE id = %s", (new_value, id))
+    db.commit()
+    cursor.close()
+    return jsonify({
+        'success': True,
+        'is_public': bool(new_value),
+        'message': '已公开到学习社区' if new_value else '已转为私密'
+    })

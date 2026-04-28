@@ -45,16 +45,16 @@
                             </div>
                             {% endif %}
                             
-                            <!-- AI辅助工具栏 -->
+                            <!-- 辅助工具栏 -->
                             <div class="btn-toolbar mt-2" role="toolbar">
                                 <div class="btn-group btn-group-sm me-2" role="group">
-                                    <button type="button" class="btn btn-outline-primary" onclick="aiAssist('summarize')" title="AI生成摘要">
+                                    <button type="button" class="btn btn-outline-primary" onclick="aiAssist('summarize')" title="生成摘要">
                                         <i class="bi bi-file-text"></i> 摘要
                                     </button>
-                                    <button type="button" class="btn btn-outline-primary" onclick="aiAssist('expand')" title="AI扩展内容">
+                                    <button type="button" class="btn btn-outline-primary" onclick="aiAssist('expand')" title="扩展内容">
                                         <i class="bi bi-arrows-expand"></i> 扩展
                                     </button>
-                                    <button type="button" class="btn btn-outline-primary" onclick="aiAssist('polish')" title="AI优化文字">
+                                    <button type="button" class="btn btn-outline-primary" onclick="aiAssist('polish')" title="优化文字">
                                         <i class="bi bi-magic"></i> 润色
                                     </button>
                                 </div>
@@ -62,7 +62,7 @@
                                     <button type="button" class="btn btn-outline-success" onclick="aiAssist('translate')" title="翻译">
                                         <i class="bi bi-translate"></i> 翻译
                                     </button>
-                                    <button type="button" class="btn btn-outline-success" onclick="aiAssist('explain')" title="AI解释概念">
+                                    <button type="button" class="btn btn-outline-success" onclick="aiAssist('explain')" title="解释概念">
                                         <i class="bi bi-question-circle"></i> 解释
                                     </button>
                                 </div>
@@ -80,7 +80,7 @@
                             <div class="input-group">
                                 {{ form.keywords(class="form-control", id="keywords", placeholder="多个关键词用逗号分隔,如:数据库,SQL,索引") }}
                                 <button class="btn btn-outline-secondary" type="button" onclick="autoExtractKeywords()">
-                                    <i class="bi bi-stars"></i> AI提取
+                                    <i class="bi bi-stars"></i> 提取
                                 </button>
                             </div>
                             {% if form.keywords.errors %}
@@ -107,7 +107,7 @@
                                 <i class="bi bi-save"></i> 保存笔记
                             </button>
                             <button type="submit" class="btn btn-primary" name="action" value="ai_enhance">
-                                <i class="bi bi-stars"></i> AI增强并保存
+                                <i class="bi bi-stars"></i> 整理并保存
                             </button>
                         </div>
                     </form>
@@ -135,9 +135,9 @@
                     
                     <hr>
                     
-                    <h6>AI增强功能</h6>
+                    <h6>辅助整理功能</h6>
                     <p class="small">
-                        点击"AI增强"按钮后,系统会自动:
+                        点击“整理并保存”按钮后，系统会自动:
                     </p>
                     <ul class="small mb-2">
                         <li>生成笔记摘要</li>
@@ -145,7 +145,7 @@
                         <li>优化笔记结构</li>
                     </ul>
                     
-                    <p class="small mb-2"><strong>AI辅助工具:</strong></p>
+                    <p class="small mb-2"><strong>辅助工具:</strong></p>
                     <ul class="small mb-0">
                         <li><strong>摘要</strong> - 提取核心要点</li>
                         <li><strong>扩展</strong> - 补充详细说明</li>
@@ -161,7 +161,7 @@
 </div>
 
 <script>
-// AI辅助功能
+// 辅助处理功能
 function aiAssist(action) {
     const textarea = document.getElementById('noteContent');
     const selectedText = textarea.value.substring(textarea.selectionStart, textarea.selectionEnd);
@@ -178,7 +178,7 @@ function aiAssist(action) {
     originalBtn.disabled = true;
     originalBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> 处理中...';
     
-    // 调用AI API
+    // 调用辅助处理接口
     fetch('/api/note/ai-assist', {
         method: 'POST',
         headers: {
@@ -195,7 +195,7 @@ function aiAssist(action) {
             // 根据不同操作处理结果
             if (action === 'quiz') {
                 // 测试题以特殊格式添加到内容末尾
-                textarea.value += '\n\n## 📝 AI生成的测试题\n\n' + data.result;
+                textarea.value += '\n\n## 生成的测试题\n\n' + data.result;
             } else if (selectedText) {
                 // 替换选中的文本
                 const start = textarea.selectionStart;
@@ -203,7 +203,7 @@ function aiAssist(action) {
                 textarea.value = textarea.value.substring(0, start) + data.result + textarea.value.substring(end);
             } else {
                 // 替换全部内容
-                if (confirm('将使用AI处理结果替换当前内容,确定继续吗?')) {
+                if (confirm('将使用处理结果替换当前内容，确定继续吗？')) {
                     textarea.value = data.result;
                 }
             }
@@ -212,7 +212,7 @@ function aiAssist(action) {
             textarea.style.height = 'auto';
             textarea.style.height = textarea.scrollHeight + 'px';
         } else {
-            alert('AI处理失败: ' + data.message);
+            alert('处理失败: ' + data.message);
         }
     })
     .catch(error => {

@@ -1,18 +1,16 @@
 # 文档目录
 
-项目根目录只保留运行必需文件，辅助说明文档统一放在这里。
+本目录保存项目运行、部署和参赛材料整理相关文档。
 
-## 使用入口
+## 文件说明
 
-- `../README.md`: 项目总览
-- `QUICK_START.md`: 快速启动
-- `DEPLOYMENT.md`: 常规部署说明
-- `DEPLOYMENT_QUICK.md`: 精简部署步骤
-- `DOCKER_DEPLOY.md`: Docker 部署
+- `../README.md`：项目总览、功能说明和基本运行方式。
+- `QUICK_START.md`：本地运行与 Docker 运行的快速步骤。
+- `DOCKER_DEPLOY.md`：Docker Compose 部署说明。
+- `4C2025_SUBMISSION_GUIDE.md`：4C2025 软件应用与开发参赛提交材料整理指南。
+- `4C2025_WORK_SUMMARY_DRAFT.md`：作品信息摘要 PDF 的文字底稿。
+- `4C2025_DESIGN_AND_DEVELOPMENT_DRAFT.md`：设计与开发文档 PDF 的文字底稿。
+- `4C2025_DEFENSE_PPT_OUTLINE.md`：答辩 PPT 的页面大纲。
+- `4C2025_DEMO_VIDEO_SCRIPT.md`：作品演示视频录制脚本。
 
-## 说明与记录
-
-- `NEW_FEATURES.md`: 功能说明
-- `COMPLETION_REPORT.md`: 完成报告
-- `OPTIMIZATION_SUGGESTIONS.md`: 优化建议
-- `PROJECT_REFACTOR_PROMPT.md`: 重构提示词/参考材料
+更多过程性记录和历史参考资料不放入最终源码压缩包，避免影响评审阅读。

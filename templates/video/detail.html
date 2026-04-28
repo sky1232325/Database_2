@@ -4,196 +4,157 @@
 
 {% block extra_css %}
 <style>
-    .player-frame {
-        background: #0f172a;
-        border-radius: 14px;
+    .video-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.4fr) minmax(320px, 0.8fr);
+        gap: 1rem;
+    }
+
+    .video-card {
+        padding: 1.25rem;
+    }
+
+    .video-player-shell {
         overflow: hidden;
+        border-radius: 24px;
+        background: #0f172a;
+    }
+
+    .video-meta-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.85rem;
+    }
+
+    .video-meta-box {
+        padding: 0.95rem 1rem;
+        border-radius: 20px;
+        background: rgba(238, 245, 255, 0.76);
     }
 
     .episode-list {
-        max-height: 430px;
+        display: grid;
+        gap: 0.8rem;
+        max-height: 72vh;
         overflow-y: auto;
+        padding-right: 0.25rem;
     }
 
-    .episode-item.active {
-        background: #eef6ff;
-        border-color: #cfe2ff;
-    }
-
-    .video-ai-modal .modal-content {
-        min-height: 70vh;
-    }
-
-    .video-ai-messages {
-        min-height: 340px;
-        max-height: 52vh;
-        overflow-y: auto;
-    }
-
-    .video-ai-bubble {
-        max-width: 85%;
-    }
-
-    .video-ai-content p:last-child,
-    .video-ai-content ul:last-child,
-    .video-ai-content ol:last-child,
-    .video-ai-content pre:last-child {
-        margin-bottom: 0;
-    }
-
-    .video-ai-content pre {
-        margin: 0.75rem 0;
-        padding: 0.85rem 1rem;
-        border-radius: 12px;
-        background: #0f172a;
-        color: #e2e8f0;
-        overflow-x: auto;
-    }
-
-    .video-ai-content code {
-        padding: 0.12rem 0.35rem;
-        border-radius: 6px;
-        background: rgba(15, 23, 42, 0.08);
-        color: #b42318;
-    }
-
-    .video-ai-content pre code {
-        padding: 0;
-        background: transparent;
-        color: inherit;
-    }
-
-    .video-ai-content ul,
-    .video-ai-content ol {
-        padding-left: 1.2rem;
-    }
-
-    .floating-pomodoro {
-        position: fixed;
-        right: 20px;
-        bottom: 20px;
-        z-index: 1055;
-        width: min(360px, calc(100vw - 24px));
-    }
-
-    .floating-pomodoro .card {
-        border: 0;
+    .episode-button {
+        width: 100%;
+        text-align: left;
+        padding: 0.95rem 1rem;
+        border: 1px solid rgba(17, 35, 61, 0.08);
         border-radius: 18px;
-        box-shadow: 0 18px 48px rgba(15, 23, 42, 0.18);
-        overflow: hidden;
+        background: rgba(255, 255, 255, 0.82);
+        transition: 0.2s ease;
     }
 
-    .floating-pomodoro .card-header {
-        background: linear-gradient(135deg, #0d6efd, #0b5ed7);
-        color: #fff;
-        border-bottom: 0;
+    .episode-button.active {
+        border-color: rgba(24, 49, 83, 0.2);
+        background: rgba(238, 245, 255, 0.95);
+        box-shadow: 0 14px 30px rgba(17, 35, 61, 0.08);
     }
 
-    .floating-pomodoro.collapsed .floating-pomodoro-body {
-        display: none;
+    .book-panel,
+    .tag-panel {
+        padding: 1rem;
+        border-radius: 20px;
+        background: rgba(238, 245, 255, 0.7);
     }
 
-    .floating-pomodoro-time {
-        font-size: clamp(2rem, 4vw, 2.8rem);
-        font-weight: 700;
-        letter-spacing: 0.08em;
-        line-height: 1;
+    @media (max-width: 1100px) {
+        .video-layout {
+            grid-template-columns: 1fr;
+        }
     }
 
-    .floating-pomodoro .btn-duration.active {
-        color: #fff;
-        background: #0d6efd;
-        border-color: #0d6efd;
-    }
-
-    @media (max-width: 991.98px) {
-        .floating-pomodoro {
-            right: 12px;
-            bottom: 12px;
-            width: calc(100vw - 24px);
+    @media (max-width: 768px) {
+        .video-meta-grid {
+            grid-template-columns: 1fr;
         }
     }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="row g-4 mt-1">
-    <div class="col-lg-8">
-        <div class="card mb-3">
-            <div class="card-body">
-                <div class="d-flex flex-wrap gap-2 mb-3">
-                    <button type="button" class="btn btn-primary btn-sm player-btn active" data-line="recommended">推荐方案</button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm player-btn" data-line="raw">原网页</button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm player-btn" data-line="custom1">备用线路 1</button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm player-btn" data-line="custom2">备用线路 2</button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#parserConfigModal">配置线路</button>
-                </div>
-
-                <div class="ratio ratio-16x9 player-frame" id="videoPlayer">
-                    <div class="d-flex align-items-center justify-content-center text-white">
-                        <div class="text-center">
-                            <div class="spinner-border mb-3"></div>
-                            <div>播放器加载中</div>
-                        </div>
+<div class="video-layout">
+    <section class="d-grid gap-3">
+        <div class="glass-card video-card">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+                <div>
+                    <div class="section-chip">视频课程</div>
+                    <h1 class="mt-3 mb-2">{{ video.title }}</h1>
+                    <div class="d-flex flex-wrap gap-2">
+                        <span class="badge text-bg-light">{{ video.platform or '未知平台' }}</span>
+                        {% if video.duration %}
+                        <span class="badge text-bg-light">{{ format_duration(video.duration) }}</span>
+                        {% endif %}
+                        {% if video.is_series %}
+                        <span class="badge text-bg-light">{{ video.total_episodes }} 集</span>
+                        {% endif %}
+                        {% if video.book_title %}
+                        <span class="badge text-bg-light">已绑定书籍</span>
+                        {% endif %}
                     </div>
                 </div>
-
-                <div class="mt-3 d-flex flex-wrap gap-2">
-                    <a href="{{ url_for('note.create', video_id=video.id) }}" class="btn btn-sm btn-primary">记笔记</a>
-                    <button type="button" class="btn btn-sm btn-success" onclick="openVideoAiModal()">AI 助手</button>
-                    <a href="{{ video.url }}" target="_blank" class="btn btn-sm btn-outline-secondary">打开原页面</a>
-                    <button class="btn btn-sm btn-outline-danger ms-auto" onclick="deleteVideo({{ video.id }})">删除</button>
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="{{ url_for('note.create', video_id=video.id) }}" class="btn btn-brand rounded-pill px-4">记笔记</a>
+                    <button type="button" class="btn btn-outline-primary rounded-pill px-4" id="openVideoAi">学习助手</button>
+                    <a href="{{ video.url }}" target="_blank" class="btn btn-outline-secondary rounded-pill px-4">打开原网页</a>
+                    <button type="button" class="btn btn-outline-danger rounded-pill px-4" onclick="deleteVideo({{ video.id }})">删除</button>
                 </div>
             </div>
+
+            <div class="ratio ratio-16x9 video-player-shell" id="videoPlayer">
+                <div class="d-flex align-items-center justify-content-center text-white">
+                    正在加载 B 站原生线路...
+                </div>
+            </div>
+
+            {% if video.description %}
+            <p class="text-muted mt-3 mb-0">{{ video.description }}</p>
+            {% endif %}
         </div>
 
-        <div class="card mb-3">
-            <div class="card-body">
-                <h3 class="mb-2">{{ video.title }}</h3>
-                <div class="d-flex flex-wrap gap-2 mb-3">
-                    <span class="badge bg-primary">{{ video.platform or '未知平台' }}</span>
-                    {% if video.duration %}<span class="badge bg-secondary">{{ format_duration(video.duration) }}</span>{% endif %}
-                    {% if video.is_series %}<span class="badge bg-info">{{ video.total_episodes }} 集</span>{% endif %}
-                    {% if video.book_title %}<span class="badge bg-dark">已绑定书籍</span>{% endif %}
+        <div class="glass-card video-card">
+            <div class="section-chip">学习状态</div>
+            <div class="video-meta-grid mt-3">
+                <div class="video-meta-box">
+                    <div class="text-muted small">当前视频进度</div>
+                    <div class="fs-4 fw-bold">{{ "%.1f"|format(progress.progress_percent if progress else 0) }}%</div>
                 </div>
+                <div class="video-meta-box">
+                    <div class="text-muted small">视频作者</div>
+                    <div class="fs-5 fw-semibold">{{ video.nickname or video.username }}</div>
+                </div>
+            </div>
+            {% if progress %}
+            <div class="progress mt-3" style="height: 10px;">
+                <div class="progress-bar bg-success" style="width: {{ progress.progress_percent }}%"></div>
+            </div>
+            {% endif %}
+        </div>
 
-                {% if video.description %}
-                <p class="text-muted mb-3">{{ video.description }}</p>
-                {% endif %}
-
-                <div class="mb-3">
-                    <div id="videoTags" class="d-inline-block me-2">
+        <div class="glass-card video-card">
+            <div class="section-chip">标签与书籍</div>
+            <div class="tag-panel mt-3">
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <div id="videoTags" class="d-flex flex-wrap gap-2">
                         {% for tag in tags %}
-                        <span class="badge bg-secondary me-1 mb-1">
+                        <span class="badge text-bg-secondary">
                             {{ tag.name }}
-                            <i class="bi bi-x ms-1" style="cursor: pointer;" onclick="removeTag({{ tag.id }}, this)"></i>
+                            <button type="button" class="btn btn-sm p-0 ms-1 text-white border-0 bg-transparent" onclick="removeTag({{ tag.id }}, this)">×</button>
                         </span>
                         {% endfor %}
                     </div>
-                    <button class="btn btn-sm btn-outline-primary" onclick="showAddTagModal()">添加标签</button>
+                    <button class="btn btn-outline-primary rounded-pill btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#addTagModal">添加标签</button>
                 </div>
-
-                {% if progress %}
-                <div>
-                    <div class="d-flex justify-content-between mb-1">
-                        <small class="text-muted">视频观看进度</small>
-                        <small class="text-muted">{{ "%.1f"|format(progress.progress_percent) }}%</small>
-                    </div>
-                    <div class="progress">
-                        <div class="progress-bar bg-success" style="width: {{ progress.progress_percent }}%"></div>
-                    </div>
-                </div>
-                {% endif %}
             </div>
-        </div>
 
-        <div class="card">
-            <div class="card-header bg-white">
-                <h5 class="mb-0"><i class="bi bi-book"></i> 绑定书籍</h5>
-            </div>
-            <div class="card-body">
+            <div class="book-panel mt-3">
                 {% if video.book_title %}
-                <div class="alert alert-light border">
+                <div class="mb-3">
                     <div class="fw-semibold">{{ video.book_title }}</div>
                     <div class="small text-muted">
                         {% if video.book_author %}作者：{{ video.book_author }}{% endif %}
@@ -220,46 +181,49 @@
                     </div>
                     <div class="col-lg-6">
                         <label class="form-label">新建并绑定书籍</label>
-                        <input class="form-control mb-2" id="newBookTitle" placeholder="书籍名称">
+                        <input class="form-control mb-2" id="newBookTitle" placeholder="书名">
                         <input class="form-control mb-2" id="newBookAuthor" placeholder="作者，可选">
                         <input class="form-control mb-2" id="newBookPages" type="number" min="0" placeholder="总页数">
                         <textarea class="form-control mb-2" id="newBookDescription" rows="3" placeholder="书籍说明，可选"></textarea>
-                        <button class="btn btn-primary" type="button" onclick="bindNewBook()">创建并绑定</button>
+                        <button class="btn btn-brand rounded-pill px-4" type="button" onclick="bindNewBook()">创建并绑定</button>
                     </div>
                 </div>
             </div>
         </div>
-    </div>
+    </section>
 
-    <div class="col-lg-4">
-        {% if episodes %}
-        <div class="card mb-3">
-            <div class="card-header bg-white d-flex justify-content-between align-items-center">
-                <h5 class="mb-0"><i class="bi bi-list-ul"></i> 剧集列表</h5>
-                <span class="badge bg-primary">{{ episodes|length }}</span>
+    <aside class="d-grid gap-3">
+        <div class="glass-card video-card">
+            <div class="d-flex justify-content-between align-items-center">
+                <div class="section-chip">播放列表</div>
+                {% if episodes %}<span class="badge text-bg-light">{{ episodes|length }}</span>{% endif %}
             </div>
-            <div class="list-group list-group-flush episode-list">
+            {% if episodes %}
+            <div class="episode-list mt-3">
                 {% for ep in episodes %}
-                <button type="button" class="list-group-item list-group-item-action episode-item {% if loop.first %}active{% endif %}"
-                        data-episode-url="{{ ep.url }}">
-                    <div class="d-flex justify-content-between align-items-center">
+                <button type="button" class="episode-button {% if loop.first %}active{% endif %}" data-episode-url="{{ ep.url }}" data-episode-label="P{{ ep.episode_number }}">
+                    <div class="d-flex justify-content-between gap-2">
                         <div>
-                            <strong>P{{ ep.episode_number }}</strong>
-                            <div class="small text-muted text-truncate" style="max-width: 220px;">{{ ep.title or ('第' ~ ep.episode_number ~ '集') }}</div>
+                            <div class="fw-semibold">P{{ ep.episode_number }}</div>
+                            <div class="small text-muted">{{ ep.title or ('第 ' ~ ep.episode_number ~ ' 集') }}</div>
                         </div>
-                        {% if ep.duration %}<small class="text-muted">{{ format_duration(ep.duration) }}</small>{% endif %}
+                        {% if ep.duration %}
+                        <small class="text-muted">{{ format_duration(ep.duration) }}</small>
+                        {% endif %}
                     </div>
                 </button>
                 {% endfor %}
             </div>
+            {% else %}
+            <div class="text-muted mt-3">当前视频没有分集，默认播放原链接。</div>
+            {% endif %}
         </div>
-        {% endif %}
-    </div>
+    </aside>
 </div>
 
-<div class="modal fade" id="addTagModal" tabindex="-1">
-    <div class="modal-dialog modal-sm">
-        <div class="modal-content video-ai-modal">
+<div class="modal fade" id="addTagModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+        <div class="modal-content border-0 rounded-4">
             <div class="modal-header">
                 <h5 class="modal-title">添加标签</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -268,90 +232,8 @@
                 <input type="text" id="tagInput" class="form-control" maxlength="20" placeholder="输入标签名称">
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
-                <button type="button" class="btn btn-primary" onclick="addTag()">保存</button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="modal fade" id="parserConfigModal" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title">配置备用播放线路</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <div class="mb-3">
-                    <label class="form-label">备用线路 1 前缀</label>
-                    <input type="text" class="form-control" id="customLine1">
-                </div>
-                <div class="mb-3">
-                    <label class="form-label">备用线路 2 前缀</label>
-                    <input type="text" class="form-control" id="customLine2">
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
-                <button type="button" class="btn btn-primary" onclick="saveParserConfig()">保存配置</button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="modal fade" id="videoAiModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header">
-                <div>
-                    <h5 class="modal-title mb-1"><i class="bi bi-robot"></i> 视频 AI 助手</h5>
-                    <small class="text-muted">围绕当前视频内容、标签和笔记回答问题</small>
-                </div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <div id="videoAiMessages" class="video-ai-messages border rounded p-3 bg-light"></div>
-                <div class="d-flex flex-wrap gap-2 mt-3">
-                    <button type="button" class="btn btn-outline-primary btn-sm" onclick="requestVideoAiSummary()">生成摘要</button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="requestVideoAiKeywords()">提取关键词</button>
-                </div>
-            </div>
-            <div class="modal-footer d-block">
-                <textarea id="videoAiQuestion" class="form-control mb-2" rows="3" placeholder="例如：帮我总结这个视频的核心知识点，或根据我的笔记查漏补缺"></textarea>
-                <div class="d-flex justify-content-between align-items-center">
-                    <small class="text-muted">`Ctrl+Enter` 发送</small>
-                    <button type="button" class="btn btn-primary" id="videoAiSendBtn" onclick="sendVideoAiQuestion()">发送</button>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="floating-pomodoro" id="floatingPomodoro">
-    <div class="card">
-        <div class="card-header d-flex align-items-center justify-content-between">
-            <div>
-                <div class="fw-semibold"><i class="bi bi-alarm"></i> 番茄钟</div>
-                <small class="text-white-50" id="floatingPomodoroState">未开始</small>
-            </div>
-            <button type="button" class="btn btn-sm btn-light" id="floatingPomodoroToggle">
-                <i class="bi bi-dash-lg"></i>
-            </button>
-        </div>
-        <div class="card-body floating-pomodoro-body">
-            <input type="text" class="form-control mb-3" id="floatingPomodoroTask" value="{{ video.title }} 学习" placeholder="输入专注任务">
-            <div class="d-flex flex-wrap gap-2 mb-3">
-                <button type="button" class="btn btn-outline-primary btn-sm btn-duration active" data-duration="25">25 分钟</button>
-                <button type="button" class="btn btn-outline-secondary btn-sm btn-duration" data-duration="45">45 分钟</button>
-                <button type="button" class="btn btn-outline-secondary btn-sm btn-duration" data-duration="60">60 分钟</button>
-            </div>
-            <div class="text-center mb-2 floating-pomodoro-time" id="floatingPomodoroTime">25:00</div>
-            <div class="text-center text-muted small mb-3" id="floatingPomodoroMeta">围绕当前视频专注学习</div>
-            <div class="d-flex gap-2">
-                <button type="button" class="btn btn-primary flex-fill" id="floatingPomodoroStart">开始</button>
-                <button type="button" class="btn btn-success flex-fill" id="floatingPomodoroComplete" disabled>完成</button>
-                <button type="button" class="btn btn-outline-danger flex-fill" id="floatingPomodoroInterrupt" disabled>中断</button>
+                <button type="button" class="btn btn-outline-secondary rounded-pill" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-brand rounded-pill px-4" onclick="addTag()">保存</button>
             </div>
         </div>
     </div>
@@ -359,256 +241,82 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/4.0.2/marked.min.js"></script>
 <script>
 const videoId = {{ video.id }};
 const videoUrl = {{ video.url|tojson }};
+const videoTitle = {{ video.title|tojson }};
 const videoPlatform = {{ (video.platform or '')|tojson }};
 const initialProgressPercent = {{ (progress.progress_percent if progress else 0)|tojson }};
+
 let currentEpisodeUrl = null;
-let currentLine = 'recommended';
-let tagModal = null;
-let videoAiModal = null;
-let videoAiInitialized = false;
 let studySessionStarted = false;
 let studyHeartbeatTimer = null;
 let studyEndLocked = false;
-let floatingPomodoroDuration = 25;
-let floatingPomodoroSession = null;
-let floatingPomodoroTimer = null;
-let floatingPomodoroAutoCompleted = false;
 
-const defaultParserConfig = {
-    custom1: 'https://jx.jsonplayer.com/player/?url=',
-    custom2: 'https://jx.nnxv.cn/tv.php?url='
-};
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text == null ? '' : String(text);
+    return div.innerHTML;
+}
 
 function showToast(message, type = 'info') {
     const map = { success: 'success', danger: 'danger', warning: 'warning', info: 'primary' };
     const toast = document.createElement('div');
     toast.className = 'position-fixed top-0 end-0 p-3';
     toast.style.zIndex = '1080';
-    toast.innerHTML = `<div class="toast show align-items-center text-bg-${map[type] || 'primary'} border-0"><div class="d-flex"><div class="toast-body">${message}</div><button type="button" class="btn-close btn-close-white me-2 m-auto" onclick="this.closest('.position-fixed').remove()"></button></div></div>`;
+    toast.innerHTML = `<div class="toast show align-items-center text-bg-${map[type] || 'primary'} border-0"><div class="d-flex"><div class="toast-body">${escapeHtml(message)}</div><button type="button" class="btn-close btn-close-white me-2 m-auto" onclick="this.closest('.position-fixed').remove()"></button></div></div>`;
     document.body.appendChild(toast);
     setTimeout(() => toast.remove(), 3000);
 }
 
-function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-}
-
-function formatPlainText(text) {
-    return escapeHtml(text || '').replace(/\n/g, '<br>');
-}
-
-function formatAssistantMarkdown(text) {
-    if (!window.marked) {
-        return formatPlainText(text);
-    }
-    return window.marked.parse(text || '', { breaks: true });
-}
-
-function scrollVideoAiToBottom() {
-    const container = document.getElementById('videoAiMessages');
-    if (container) {
-        container.scrollTop = container.scrollHeight;
-    }
-}
-
-function renderVideoAiContent(target, role, content) {
-    target.innerHTML = role === 'assistant' ? formatAssistantMarkdown(content) : formatPlainText(content);
-    scrollVideoAiToBottom();
-}
-
-function appendVideoAiMessage(role, content) {
-    const container = document.getElementById('videoAiMessages');
-    const item = document.createElement('div');
-    item.className = `d-flex mb-3 ${role === 'user' ? 'justify-content-end' : 'justify-content-start'}`;
-
-    const bubble = document.createElement('div');
-    bubble.className = `${role === 'user' ? 'bg-primary text-white' : 'bg-white border'} video-ai-bubble rounded-3 px-3 py-2`;
-
-    const label = document.createElement('div');
-    label.className = `small ${role === 'user' ? 'text-white-50' : 'text-muted'} mb-1`;
-    label.textContent = role === 'user' ? '?' : 'AI';
-
-    const body = document.createElement('div');
-    body.className = 'video-ai-content';
-    renderVideoAiContent(body, role, content);
-
-    bubble.appendChild(label);
-    bubble.appendChild(body);
-    item.appendChild(bubble);
-    container.appendChild(item);
-    scrollVideoAiToBottom();
-    return body;
-}
-
-function openVideoAiModal() {
-    if (!videoAiModal) {
-        videoAiModal = new bootstrap.Modal(document.getElementById('videoAiModal'));
-        document.getElementById('videoAiQuestion').addEventListener('keydown', (event) => {
-            if (event.key === 'Enter' && event.ctrlKey) {
-                event.preventDefault();
-                sendVideoAiQuestion();
-            }
-        });
-    }
-    videoAiModal.show();
-    if (!videoAiInitialized) {
-        appendVideoAiMessage('assistant', '???????????????????????????????????????');
-        videoAiInitialized = true;
-    }
-}
-
-async function sendVideoAiQuestion() {
-    const input = document.getElementById('videoAiQuestion');
-    const sendBtn = document.getElementById('videoAiSendBtn');
-    const question = input.value.trim();
-    if (!question) return;
-
-    appendVideoAiMessage('user', question);
-    input.value = '';
-    sendBtn.disabled = true;
-    sendBtn.textContent = '???...';
-
-    const answerBody = appendVideoAiMessage('assistant', 'AI ????...');
-    let fullText = '';
-
-    try {
-        const params = new URLSearchParams({
-            question,
-            model: 'DeepSeek-V4-Flash'
-        });
-        const source = new EventSource(`/video/${videoId}/ai/ask-stream?${params.toString()}`);
-
-        await new Promise((resolve, reject) => {
-            source.onmessage = (event) => {
-                const data = JSON.parse(event.data);
-                if (data.error) {
-                    source.close();
-                    reject(new Error(data.error));
-                    return;
-                }
-                if (data.content) {
-                    fullText += data.content;
-                    renderVideoAiContent(answerBody, 'assistant', fullText);
-                }
-                if (data.done) {
-                    source.close();
-                    renderVideoAiContent(answerBody, 'assistant', fullText || data.answer || 'AI ??????');
-                    resolve();
-                }
-            };
-            source.onerror = () => {
-                source.close();
-                reject(new Error('??????'));
-            };
-        });
-    } catch (error) {
-        renderVideoAiContent(answerBody, 'assistant', `?????${error.message}`);
-    } finally {
-        sendBtn.disabled = false;
-        sendBtn.textContent = '??';
-    }
-}
-
-function requestVideoAiSummary() {
-    appendVideoAiMessage('user', '???????????');
-    const answerBody = appendVideoAiMessage('assistant', 'AI ??????...');
-    fetch(`/video/${videoId}/ai/summary`, { method: 'POST' })
-        .then((r) => r.json())
-        .then((data) => {
-            renderVideoAiContent(answerBody, 'assistant', data.success ? data.summary : (data.message || '??????'));
-        })
-        .catch((error) => {
-            renderVideoAiContent(answerBody, 'assistant', `?????${error.message}`);
-        });
-}
-
-function requestVideoAiKeywords() {
-    appendVideoAiMessage('user', '?????????????');
-    const answerBody = appendVideoAiMessage('assistant', 'AI ???????...');
-    fetch(`/video/${videoId}/ai/keywords`, { method: 'POST' })
-        .then((r) => r.json())
-        .then((data) => {
-            renderVideoAiContent(answerBody, 'assistant', data.success ? data.keywords : (data.message || '???????'));
-        })
-        .catch((error) => {
-            renderVideoAiContent(answerBody, 'assistant', `?????${error.message}`);
-        });
-}
-
-function getParserConfig() {
-    try {
-        return { ...defaultParserConfig, ...(JSON.parse(localStorage.getItem('videoParserConfig') || '{}')) };
-    } catch {
-        return { ...defaultParserConfig };
-    }
-}
-
-function loadParserConfigToForm() {
-    const config = getParserConfig();
-    document.getElementById('customLine1').value = config.custom1 || '';
-    document.getElementById('customLine2').value = config.custom2 || '';
-}
-
-function saveParserConfig() {
-    localStorage.setItem('videoParserConfig', JSON.stringify({
-        custom1: document.getElementById('customLine1').value.trim(),
-        custom2: document.getElementById('customLine2').value.trim()
-    }));
-    bootstrap.Modal.getInstance(document.getElementById('parserConfigModal')).hide();
-    showToast('?????????', 'success');
-}
-
-function buildRecommendedUrl(url) {
+function buildPlayerUrl(url) {
     if (!url) return null;
     const platform = (videoPlatform || '').toLowerCase();
-    if (platform.includes('bilibili') && (url.includes('bilibili.com') || url.includes('b23.tv'))) {
-        const bv = url.match(/BV[\w]+/);
-        const av = url.match(/av(\d+)/);
-        const page = (url.match(/[?&]p=(\d+)/) || [null, '1'])[1];
-        if (bv) return `https://player.bilibili.com/player.html?bvid=${bv[0]}&page=${page}&high_quality=1&danmaku=0`;
-        if (av) return `https://player.bilibili.com/player.html?aid=${av[1]}&page=${page}&high_quality=1&danmaku=0`;
+
+    if (platform.includes('bilibili') || url.includes('bilibili.com') || url.includes('b23.tv')) {
+        const bvid = url.match(/BV[\w]+/i);
+        const aid = url.match(/av(\d+)/i);
+        const page = (url.match(/[?&]p=(\d+)/i) || [null, '1'])[1];
+
+        if (bvid) return `https://player.bilibili.com/player.html?bvid=${bvid[0]}&page=${page}&high_quality=1&danmaku=0`;
+        if (aid) return `https://player.bilibili.com/player.html?aid=${aid[1]}&page=${page}&high_quality=1&danmaku=0`;
     }
-    if (platform.includes('youtube') && (url.includes('youtube.com') || url.includes('youtu.be'))) {
+
+    if (platform.includes('youtube') || url.includes('youtube.com') || url.includes('youtu.be')) {
         const match = url.match(/[?&]v=([^&]+)|youtu\.be\/([^?]+)/);
         const vid = match ? (match[1] || match[2]) : null;
         if (vid) return `https://www.youtube.com/embed/${vid}`;
     }
-    return url.startsWith('http') ? url : null;
+
+    return url;
 }
 
-function switchPlayer(line, customUrl = null) {
-    currentLine = line;
-    const url = customUrl || currentEpisodeUrl || videoUrl;
-    const config = getParserConfig();
-    let targetUrl = null;
-
-    document.querySelectorAll('.player-btn').forEach((btn) => {
-        const active = btn.dataset.line === line;
-        btn.classList.toggle('btn-primary', active);
-        btn.classList.toggle('active', active);
-        btn.classList.toggle('btn-outline-secondary', !active);
-    });
-
-    if (line === 'recommended') targetUrl = buildRecommendedUrl(url);
-    if (line === 'raw') {
-        window.open(url, '_blank');
-        targetUrl = buildRecommendedUrl(url);
-    }
-    if (line === 'custom1' && config.custom1) targetUrl = config.custom1 + encodeURIComponent(url);
-    if (line === 'custom2' && config.custom2) targetUrl = config.custom2 + encodeURIComponent(url);
-
+function renderPlayer(url) {
     const player = document.getElementById('videoPlayer');
+    const targetUrl = buildPlayerUrl(url);
+
     if (!targetUrl) {
-        player.innerHTML = `<div class="d-flex align-items-center justify-content-center text-white p-4"><div class="text-center"><i class="bi bi-exclamation-triangle" style="font-size: 3rem;"></i><p class="mt-3 mb-1">????????????????</p><a href="${url}" target="_blank" class="btn btn-light btn-sm mt-2">?????</a></div></div>`;
+        player.innerHTML = `
+            <div class="d-flex h-100 align-items-center justify-content-center text-white p-4">
+                <div class="text-center">
+                    <div class="mb-3">当前链接无法直接嵌入。</div>
+                    <a href="${escapeHtml(url)}" target="_blank" class="btn btn-light btn-sm">打开原网页</a>
+                </div>
+            </div>
+        `;
         return;
     }
-    player.innerHTML = `<iframe src="${targetUrl}" frameborder="0" allowfullscreen allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="no-referrer" style="width:100%;height:100%;background:#0f172a;"></iframe>`;
+
+    player.innerHTML = `
+        <iframe
+            src="${targetUrl}"
+            frameborder="0"
+            allowfullscreen
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            referrerpolicy="no-referrer"
+            style="width:100%;height:100%;background:#0f172a;"
+        ></iframe>
+    `;
 }
 
 function getCurrentProgressPercent() {
@@ -620,7 +328,7 @@ function getCurrentProgressPercent() {
         }
     }
 
-    const episodeItems = Array.from(document.querySelectorAll('.episode-item'));
+    const episodeItems = Array.from(document.querySelectorAll('.episode-button'));
     if (episodeItems.length > 0) {
         const activeIndex = episodeItems.findIndex((item) => item.classList.contains('active'));
         if (activeIndex >= 0) {
@@ -652,7 +360,7 @@ async function startStudyTracking() {
                 postStudyEvent('update-study').catch(() => {});
             }
         }, 60000);
-    } catch {
+    } catch (error) {
     }
 }
 
@@ -667,175 +375,6 @@ function endStudyTracking(keepalive = false) {
     postStudyEvent('end-study', { progress: getCurrentProgressPercent() }, keepalive).catch(() => {});
 }
 
-function syncFloatingPomodoroDuration(duration) {
-    floatingPomodoroDuration = Number(duration) || 25;
-    document.querySelectorAll('.btn-duration').forEach((button) => {
-        const active = Number(button.dataset.duration) === floatingPomodoroDuration;
-        button.classList.toggle('btn-outline-primary', active);
-        button.classList.toggle('active', active);
-        button.classList.toggle('btn-outline-secondary', !active);
-    });
-    if (!floatingPomodoroSession) {
-        renderFloatingPomodoroTime(floatingPomodoroDuration * 60);
-    }
-}
-
-function renderFloatingPomodoroTime(totalSeconds) {
-    const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, '0');
-    const seconds = String(totalSeconds % 60).padStart(2, '0');
-    document.getElementById('floatingPomodoroTime').textContent = `${minutes}:${seconds}`;
-}
-
-function renderFloatingPomodoroIdle(message = '??????????') {
-    if (floatingPomodoroTimer) clearInterval(floatingPomodoroTimer);
-    floatingPomodoroTimer = null;
-    floatingPomodoroSession = null;
-    floatingPomodoroAutoCompleted = false;
-    document.getElementById('floatingPomodoroState').textContent = '???';
-    document.getElementById('floatingPomodoroMeta').textContent = message;
-    document.getElementById('floatingPomodoroStart').disabled = false;
-    document.getElementById('floatingPomodoroComplete').disabled = true;
-    document.getElementById('floatingPomodoroInterrupt').disabled = true;
-    renderFloatingPomodoroTime(floatingPomodoroDuration * 60);
-}
-
-function normalizePomodoroSession(session) {
-    if (!session) return null;
-    return {
-        ...session,
-        session_id: session.session_id || session.id
-    };
-}
-
-function parseSessionDate(value) {
-    if (!value) return null;
-    const parsed = new Date(String(value).replace(' ', 'T'));
-    return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
-
-function updateFloatingPomodoroClock() {
-    if (!floatingPomodoroSession) {
-        renderFloatingPomodoroIdle();
-        return;
-    }
-
-    const startedAt = parseSessionDate(floatingPomodoroSession.started_at);
-    if (!startedAt) {
-        renderFloatingPomodoroIdle('???????');
-        return;
-    }
-
-    const endTime = startedAt.getTime() + (Number(floatingPomodoroSession.duration || floatingPomodoroDuration) * 60 * 1000);
-    const secondsLeft = Math.max(0, Math.floor((endTime - Date.now()) / 1000));
-    renderFloatingPomodoroTime(secondsLeft);
-    document.getElementById('floatingPomodoroState').textContent = '???';
-    document.getElementById('floatingPomodoroMeta').textContent = floatingPomodoroSession.task_name || '??????????';
-    document.getElementById('floatingPomodoroStart').disabled = true;
-    document.getElementById('floatingPomodoroComplete').disabled = false;
-    document.getElementById('floatingPomodoroInterrupt').disabled = false;
-
-    if (secondsLeft <= 0 && !floatingPomodoroAutoCompleted) {
-        floatingPomodoroAutoCompleted = true;
-        completeFloatingPomodoro();
-    }
-}
-
-function startFloatingPomodoroTicker() {
-    if (floatingPomodoroTimer) clearInterval(floatingPomodoroTimer);
-    updateFloatingPomodoroClock();
-    floatingPomodoroTimer = setInterval(updateFloatingPomodoroClock, 1000);
-}
-
-async function loadFloatingPomodoro() {
-    try {
-        const response = await fetch('/api/pomodoro/current');
-        const data = await response.json();
-        if (data.success && data.session) {
-            floatingPomodoroSession = normalizePomodoroSession(data.session);
-            syncFloatingPomodoroDuration(floatingPomodoroSession.duration || 25);
-            document.getElementById('floatingPomodoroTask').value = floatingPomodoroSession.task_name || document.getElementById('floatingPomodoroTask').value;
-            startFloatingPomodoroTicker();
-            return;
-        }
-    } catch {
-    }
-    renderFloatingPomodoroIdle();
-}
-
-async function startFloatingPomodoro() {
-    const taskName = document.getElementById('floatingPomodoroTask').value.trim() || '{{ video.title }} ??';
-    try {
-        const response = await fetch('/api/pomodoro/start', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                task_name: taskName,
-                task_type: 'custom',
-                duration: floatingPomodoroDuration,
-                white_noise: 'none'
-            })
-        });
-        const data = await response.json();
-        if (!response.ok || !data.success) {
-            showToast(data.message || '???????', 'danger');
-            return;
-        }
-        floatingPomodoroSession = normalizePomodoroSession(data);
-        floatingPomodoroAutoCompleted = false;
-        showToast('??????', 'success');
-        startFloatingPomodoroTicker();
-    } catch (error) {
-        showToast(error.message || '???????', 'danger');
-    }
-}
-
-async function completeFloatingPomodoro() {
-    if (!floatingPomodoroSession?.session_id) return;
-    try {
-        const response = await fetch(`/api/pomodoro/complete/${floatingPomodoroSession.session_id}`, { method: 'POST' });
-        const data = await response.json();
-        if (!response.ok || !data.success) {
-            showToast(data.message || '????', 'danger');
-            return;
-        }
-        showToast(data.message || '??????', 'success');
-        renderFloatingPomodoroIdle('???????');
-    } catch (error) {
-        showToast(error.message || '????', 'danger');
-    }
-}
-
-async function interruptFloatingPomodoro() {
-    if (!floatingPomodoroSession?.session_id) return;
-    try {
-        const response = await fetch(`/api/pomodoro/interrupt/${floatingPomodoroSession.session_id}`, { method: 'POST' });
-        const data = await response.json();
-        if (!response.ok || !data.success) {
-            showToast(data.message || '????', 'danger');
-            return;
-        }
-        showToast(data.message || '??????', 'warning');
-        renderFloatingPomodoroIdle('?????????');
-    } catch (error) {
-        showToast(error.message || '????', 'danger');
-    }
-}
-
-function toggleFloatingPomodoro() {
-    const panel = document.getElementById('floatingPomodoro');
-    const icon = document.querySelector('#floatingPomodoroToggle i');
-    panel.classList.toggle('collapsed');
-    const collapsed = panel.classList.contains('collapsed');
-    icon.className = collapsed ? 'bi bi-plus-lg' : 'bi bi-dash-lg';
-    localStorage.setItem('videoFloatingPomodoroCollapsed', collapsed ? '1' : '0');
-}
-
-function showAddTagModal() {
-    if (!tagModal) tagModal = new bootstrap.Modal(document.getElementById('addTagModal'));
-    document.getElementById('tagInput').value = '';
-    tagModal.show();
-}
-
 function addTag() {
     const tagName = document.getElementById('tagInput').value.trim();
     if (!tagName) return;
@@ -844,10 +383,18 @@ function addTag() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tag_name: tagName })
     }).then((r) => r.json()).then((data) => {
-        if (!data.success) return showToast(data.message || '??????', 'danger');
-        document.getElementById('videoTags').insertAdjacentHTML('beforeend', `<span class="badge bg-secondary me-1 mb-1">${tagName}<i class="bi bi-x ms-1" style="cursor:pointer;" onclick="removeTag(${data.tag_id}, this)"></i></span>`);
-        tagModal.hide();
-        showToast('??????', 'success');
+        if (!data.success) {
+            showToast(data.message || '添加失败', 'danger');
+            return;
+        }
+        document.getElementById('videoTags').insertAdjacentHTML('beforeend', `
+            <span class="badge text-bg-secondary">
+                ${escapeHtml(tagName)}
+                <button type="button" class="btn btn-sm p-0 ms-1 text-white border-0 bg-transparent" onclick="removeTag(${data.tag_id}, this)">×</button>
+            </span>
+        `);
+        bootstrap.Modal.getInstance(document.getElementById('addTagModal')).hide();
+        showToast('标签已添加', 'success');
     });
 }
 
@@ -855,29 +402,45 @@ function removeTag(tagId, el) {
     fetch(`/video/${videoId}/tag/${tagId}`, { method: 'DELETE' })
         .then((r) => r.json())
         .then((data) => {
-            if (!data.success) return showToast(data.message || '????', 'danger');
+            if (!data.success) {
+                showToast(data.message || '删除失败', 'danger');
+                return;
+            }
             el.closest('.badge').remove();
-            showToast('?????', 'success');
+            showToast('标签已删除', 'success');
         });
 }
 
 function deleteVideo(id) {
-    if (!confirm('???????????')) return;
+    if (!confirm('确认删除这个视频吗？')) return;
     fetch(`/video/${id}/delete`, { method: 'POST', headers: { 'Content-Type': 'application/json' } })
         .then((r) => r.json())
-        .then((data) => data.success ? (window.location.href = '{{ url_for("video.index") }}') : showToast(data.message || '????', 'danger'));
+        .then((data) => {
+            if (data.success) {
+                window.location.href = '{{ url_for("video.index") }}';
+                return;
+            }
+            showToast(data.message || '删除失败', 'danger');
+        });
 }
 
 function bindExistingBook() {
     const bookId = document.getElementById('existingBookId').value;
-    if (!bookId) return showToast('??????', 'warning');
+    if (!bookId) {
+        showToast('请先选择书籍', 'warning');
+        return;
+    }
+
     fetch(`/video/${videoId}/bind-book`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mode: 'existing', book_id: bookId })
     }).then((r) => r.json()).then((data) => {
-        if (!data.success) return showToast(data.message || '????', 'danger');
-        showToast('??????', 'success');
+        if (!data.success) {
+            showToast(data.message || '绑定失败', 'danger');
+            return;
+        }
+        showToast('绑定成功', 'success');
         location.reload();
     });
 }
@@ -894,43 +457,39 @@ function bindNewBook() {
             description: document.getElementById('newBookDescription').value.trim()
         })
     }).then((r) => r.json()).then((data) => {
-        if (!data.success) return showToast(data.message || '???????', 'danger');
-        showToast('?????????', 'success');
+        if (!data.success) {
+            showToast(data.message || '创建失败', 'danger');
+            return;
+        }
+        showToast('书籍已创建并绑定', 'success');
         location.reload();
     });
 }
 
-document.querySelectorAll('.player-btn').forEach((btn) => btn.addEventListener('click', () => switchPlayer(btn.dataset.line)));
-document.querySelectorAll('.episode-item').forEach((item) => item.addEventListener('click', () => {
-    document.querySelectorAll('.episode-item').forEach((btn) => btn.classList.remove('active'));
-    item.classList.add('active');
-    currentEpisodeUrl = item.dataset.episodeUrl;
-    switchPlayer(currentLine, currentEpisodeUrl);
-}));
-
 document.addEventListener('DOMContentLoaded', () => {
-    if (window.marked) {
-        window.marked.setOptions({ breaks: true, gfm: true });
+    const firstEpisode = document.querySelector('.episode-button');
+    if (firstEpisode) {
+        currentEpisodeUrl = firstEpisode.dataset.episodeUrl;
     }
-
-    loadParserConfigToForm();
-    const firstEpisode = document.querySelector('.episode-item');
-    if (firstEpisode) currentEpisodeUrl = firstEpisode.dataset.episodeUrl;
-    switchPlayer('recommended', currentEpisodeUrl || videoUrl);
+    renderPlayer(currentEpisodeUrl || videoUrl);
     startStudyTracking();
-    loadFloatingPomodoro();
 
-    document.querySelectorAll('.btn-duration').forEach((button) => {
-        button.addEventListener('click', () => syncFloatingPomodoroDuration(button.dataset.duration));
+    document.querySelectorAll('.episode-button').forEach((button) => {
+        button.addEventListener('click', () => {
+            document.querySelectorAll('.episode-button').forEach((item) => item.classList.remove('active'));
+            button.classList.add('active');
+            currentEpisodeUrl = button.dataset.episodeUrl;
+            renderPlayer(currentEpisodeUrl);
+        });
     });
-    document.getElementById('floatingPomodoroStart').addEventListener('click', startFloatingPomodoro);
-    document.getElementById('floatingPomodoroComplete').addEventListener('click', completeFloatingPomodoro);
-    document.getElementById('floatingPomodoroInterrupt').addEventListener('click', interruptFloatingPomodoro);
-    document.getElementById('floatingPomodoroToggle').addEventListener('click', toggleFloatingPomodoro);
 
-    if (localStorage.getItem('videoFloatingPomodoroCollapsed') === '1') {
-        toggleFloatingPomodoro();
-    }
+    document.getElementById('openVideoAi')?.addEventListener('click', () => {
+        window.dispatchEvent(new CustomEvent('open-global-ai', {
+            detail: {
+                prompt: `请结合视频《${videoTitle}》回答：`
+            }
+        }));
+    });
 });
 
 document.addEventListener('visibilitychange', () => {

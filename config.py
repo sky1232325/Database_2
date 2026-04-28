@@ -37,6 +37,7 @@ class Config:
     AI_API_BASE = os.getenv('AI_API_BASE', 'https://ai.gitee.com/v1')
     AI_MODEL = os.getenv('AI_MODEL', 'DeepSeek-V4-Flash')
     AI_AGENT_MODEL = os.getenv('AI_AGENT_MODEL', 'DeepSeek-V4-Flash')
+    AI_VISION_MODEL = os.getenv('AI_VISION_MODEL', 'MAI-UI-8B')
     AI_MAX_TOKENS = 2000
     
     # Gitee AI配置
@@ -74,6 +75,29 @@ class Config:
             'max_tokens': 1024,
             'frequency_penalty': 1,
             'extra_body': {'top_k': 50}
+        },
+        'GLM-5V-Turbo': {
+            'provider': 'gitee',
+            'model': 'GLM-5V-Turbo',
+            'temperature': 0.5,
+            'top_p': 0.7,
+            'max_tokens': 2048
+        },
+        'MAI-UI-8B': {
+            'provider': 'gitee',
+            'model': 'MAI-UI-8B',
+            'temperature': 0,
+            'top_p': 0.85,
+            'max_tokens': 3000,
+            'frequency_penalty': 0.2,
+            'extra_body': {'top_k': 1}
+        },
+        'Qwen3.6-Plus': {
+            'provider': 'gitee',
+            'model': 'Qwen3.6-Plus',
+            'temperature': 0.5,
+            'top_p': 0.7,
+            'max_tokens': 2048
         }
     }
     
@@ -90,7 +114,7 @@ class Config:
     ITEMS_PER_PAGE = 12
     
     # 应用信息
-    APP_NAME = os.getenv('APP_NAME', '智能学习伙伴系统')
+    APP_NAME = os.getenv('APP_NAME', '学习过程管理系统')
     APP_VERSION = os.getenv('APP_VERSION', '1.0.0')
     
     @staticmethod

@@ -168,9 +168,52 @@ class AIService:
         except Exception as e:
             raise Exception(f"AI API调用失败: {str(e)}")
     
-    def _build_messages(self, prompt_type: str, user_message: str, 
-                       context: Optional[str] = None, 
-                       history: Optional[List[Dict]] = None) -> List[Dict]:
+    def _normalize_attachments(self, attachments: Optional[List[Dict]] = None) -> List[Dict]:
+        normalized = []
+        for item in attachments or []:
+            if not isinstance(item, dict):
+                continue
+            item_type = (item.get('type') or '').strip().lower()
+            if item_type != 'image':
+                continue
+            image_url = item.get('data_url') or item.get('url')
+            if not image_url:
+                continue
+            normalized.append({
+                'type': 'image',
+                'name': item.get('name') or 'image',
+                'url': image_url
+            })
+        return normalized
+
+    def _build_user_content(self, user_message: str, context: Optional[str] = None,
+                            attachments: Optional[List[Dict]] = None):
+        prompt_text = user_message
+        if context:
+            context_limit = context[:4000] if len(context) > 4000 else context
+            prompt_text = f"【背景信息】\n{context_limit}\n\n【我的问题】\n{user_message}"
+
+        image_attachments = self._normalize_attachments(attachments)
+        if not image_attachments:
+            return prompt_text
+
+        content = [{
+            "type": "text",
+            "text": prompt_text
+        }]
+        for item in image_attachments[:6]:
+            content.append({
+                "type": "image_url",
+                "image_url": {
+                    "url": item['url']
+                }
+            })
+        return content
+
+    def _build_messages(self, prompt_type: str, user_message: str,
+                       context: Optional[str] = None,
+                       history: Optional[List[Dict]] = None,
+                       attachments: Optional[List[Dict]] = None) -> List[Dict]:
         """
         构建消息列表
         
@@ -189,23 +232,14 @@ class AIService:
         if history:
             messages.extend(history[-3:])  # 优化：只保留最近3轮对话，减少token消耗
         
-        # 添加上下文
-        if context:
-            # 优化：限制上下文长度，避免过长
-            context_limit = context[:2000] if len(context) > 2000 else context
-            messages.append({
-                "role": "user",
-                "content": f"【背景信息】\n{context_limit}\n\n【我的问题】\n{user_message}"
-            })
-        else:
-            messages.append({
-                "role": "user",
-                "content": user_message
-            })
+        messages.append({
+            "role": "user",
+            "content": self._build_user_content(user_message, context, attachments)
+        })
         
         return messages
     
-    def ask_question(self, question, context="", history=None):
+    def ask_question(self, question, context="", history=None, attachments=None):
         """
         智能问答 - 支持多轮对话
         
@@ -217,10 +251,10 @@ class AIService:
         Returns:
             AI的回答
         """
-        messages = self._build_messages('default', question, context, history)
+        messages = self._build_messages('default', question, context, history, attachments)
         return self._call_ai(messages)
     
-    def ask_question_stream(self, question, context="", history=None):
+    def ask_question_stream(self, question, context="", history=None, attachments=None):
         """
         智能问答 - 流式输出版本
         
@@ -232,7 +266,7 @@ class AIService:
         Returns:
             生成器,逐字输出
         """
-        messages = self._build_messages('default', question, context, history)
+        messages = self._build_messages('default', question, context, history, attachments)
         return self._call_ai(messages, stream=True)
     
     def summarize_text(self, text, length="medium"):
@@ -589,7 +623,7 @@ class AIService:
         messages = self._build_messages('default', prompt)
         return self._call_ai(messages)
 
-    def plan_agent_actions(self, user_request: str, context: str = "") -> Dict:
+    def plan_agent_actions_legacy(self, user_request: str, context: str = "") -> Dict:
         """
         将自然语言请求转换为结构化 agent 动作。
         """
@@ -676,6 +710,122 @@ class AIService:
             action_type = str(action.get('type', '')).strip()
             if action_type not in allowed_types:
                 continue
+            normalized_actions.append(action)
+
+        return {
+            'reply': str(data.get('reply', '')).strip(),
+            'actions': normalized_actions
+        }
+
+    def plan_agent_actions(self, user_request: str, context: str = "") -> Dict:
+        """
+        将自然语言请求转换为结构化 agent 动作。
+        """
+        prompt = f"""你是学习系统内的 Agent 规划器。请根据用户请求输出可执行 JSON。
+你只能使用以下动作：
+1. create_video
+2. create_course
+3. update_course_progress
+4. create_study_plan
+5. bind_course_book
+6. create_note
+7. create_wrong_book_entry
+8. start_pomodoro
+
+动作字段约定：
+- create_video: {{"type":"create_video","url":"视频链接"}}
+- create_course: {{"type":"create_course","title":"课程名","description":"描述","total_pages":120,"completed_pages":0}}
+- update_course_progress: {{"type":"update_course_progress","course_id":null,"course_title":"课程名","total_pages":120,"completed_pages":36}}
+- create_study_plan: {{"type":"create_study_plan","title":"计划名","description":"描述","duration_days":30,"daily_hours":2}}
+- bind_course_book: {{"type":"bind_course_book","course_id":null,"course_title":"课程名","book_id":null,"book_title":"书名","book_author":"作者","book_total_pages":320}}
+- create_note: {{"type":"create_note","title":"笔记标题","content":"笔记内容","course_id":null,"course_title":"课程名","keywords":"关键词1,关键词2"}}
+- create_wrong_book_entry: {{"type":"create_wrong_book_entry","title":"错题标题","course_name":"课程名","question_text":"题目","wrong_answer":"错误答案","correct_answer":"正确答案","knowledge_point":"知识点","error_reason":"出错原因","mastery_level":40}}
+- start_pomodoro: {{"type":"start_pomodoro","task_name":"任务名","duration":25}}
+
+输出格式示例：
+{{
+  "reply": "我会先导入视频，再补课程进度，并生成学习计划。",
+  "actions": [
+    {{"type":"create_video","url":"https://www.bilibili.com/video/BVxxxx"}},
+    {{"type":"create_course","title":"C语言程序设计","description":"手动添加课程","total_pages":120,"completed_pages":20}},
+    {{"type":"bind_course_book","course_title":"C语言程序设计","book_title":"C语言程序设计","book_author":"谭浩强","book_total_pages":320}},
+    {{"type":"create_study_plan","title":"C语言30天冲刺计划","description":"围绕课程和书籍推进","duration_days":30,"daily_hours":2}}
+  ]
+}}
+
+规则：
+- 只能返回 JSON，不要返回 Markdown。
+- 如果用户只是咨询，不需要执行动作，actions 返回空数组。
+- 如果信息不足，也可以 actions 为空，但 reply 要指出缺什么。
+- 优先提取明确的课程名、书名、URL、页数、天数、分钟数。
+- 数值字段尽量输出数字。
+- 单次最多输出 5 个最关键动作。
+
+系统上下文：
+{context or "无"}
+
+用户请求：
+{user_request}
+"""
+        messages = [
+            {
+                "role": "system",
+                "content": "你是严格的 JSON 规划器，只能输出合法 JSON 对象。"
+            },
+            {
+                "role": "user",
+                "content": prompt
+            }
+        ]
+
+        raw = self._call_ai(messages, temperature=0.2)
+        match = re.search(r'\{.*\}', raw, re.DOTALL)
+        if not match:
+            return {'reply': raw.strip(), 'actions': []}
+
+        try:
+            data = json.loads(match.group(0))
+        except (json.JSONDecodeError, TypeError, ValueError):
+            return {'reply': raw.strip(), 'actions': []}
+
+        if not isinstance(data, dict):
+            return {'reply': raw.strip(), 'actions': []}
+
+        allowed_types = {
+            'create_video',
+            'create_course',
+            'update_course_progress',
+            'create_study_plan',
+            'bind_course_book',
+            'create_note',
+            'create_wrong_book_entry',
+            'start_pomodoro'
+        }
+        actions = data.get('actions')
+        if not isinstance(actions, list):
+            actions = []
+
+        normalized_actions = []
+        for action in actions[:5]:
+            if not isinstance(action, dict):
+                continue
+            action_type = str(action.get('type', '')).strip()
+            if action_type not in allowed_types:
+                continue
+            for int_key in (
+                'course_id', 'book_id', 'total_pages', 'completed_pages',
+                'duration_days', 'duration', 'mastery_level', 'book_total_pages'
+            ):
+                if int_key in action and action.get(int_key) not in (None, ''):
+                    try:
+                        action[int_key] = int(float(action[int_key]))
+                    except (TypeError, ValueError):
+                        action.pop(int_key, None)
+            if 'daily_hours' in action and action.get('daily_hours') not in (None, ''):
+                try:
+                    action['daily_hours'] = float(action['daily_hours'])
+                except (TypeError, ValueError):
+                    action.pop('daily_hours', None)
             normalized_actions.append(action)
 
         return {

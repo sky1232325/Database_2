@@ -101,7 +101,9 @@ class PomodoroService:
     @staticmethod
     def start_pomodoro(conn, user_id: int, task_name: str = None,
                        task_type: str = 'custom', task_id: int = None,
-                       duration: int = 25, white_noise: str = 'none') -> Dict:
+                       duration: int = 25, white_noise: str = 'none',
+                       timer_mode: str = 'countdown', goal_type: str = 'normal',
+                       goal_target_hours=None, goal_deadline=None) -> Dict:
         cursor = conn.cursor()
         try:
             cursor.execute("""
@@ -121,6 +123,11 @@ class PomodoroService:
             if task_type not in (PomodoroService.TASK_TYPE_CUSTOM, PomodoroService.TASK_TYPE_STUDY_PLAN):
                 return {'success': False, 'message': '不支持的番茄钟任务类型'}
 
+            if timer_mode not in ('countdown', 'countup', 'none'):
+                timer_mode = 'countdown'
+            if goal_type not in ('normal', 'deadline', 'habit'):
+                goal_type = 'normal'
+
             plan = None
             if task_type == PomodoroService.TASK_TYPE_STUDY_PLAN:
                 try:
@@ -135,8 +142,9 @@ class PomodoroService:
 
             cursor.execute("""
                 INSERT INTO pomodoro_sessions
-                (user_id, task_name, task_type, task_id, duration, status, started_at, white_noise)
-                VALUES (%s, %s, %s, %s, %s, %s, NOW(), %s)
+                (user_id, task_name, task_type, task_id, duration, status, started_at, white_noise,
+                 timer_mode, goal_type, goal_target_hours, goal_deadline)
+                VALUES (%s, %s, %s, %s, %s, %s, NOW(), %s, %s, %s, %s, %s)
             """, (
                 user_id,
                 task_name or '专注学习',
@@ -144,7 +152,11 @@ class PomodoroService:
                 task_id,
                 duration,
                 PomodoroService.STATUS_WORKING,
-                white_noise
+                white_noise,
+                timer_mode,
+                goal_type,
+                goal_target_hours,
+                goal_deadline
             ))
             session_id = cursor.lastrowid
             conn.commit()
@@ -158,6 +170,10 @@ class PomodoroService:
                 'plan_title': plan['title'] if plan else None,
                 'duration': duration,
                 'white_noise': white_noise,
+                'timer_mode': timer_mode,
+                'goal_type': goal_type,
+                'goal_target_hours': goal_target_hours,
+                'goal_deadline': str(goal_deadline) if goal_deadline else None,
                 'started_at': datetime.now().isoformat()
             }
         except Exception as exc:
@@ -187,13 +203,17 @@ class PomodoroService:
                 WHERE id = %s
             """, (PomodoroService.STATUS_COMPLETED, session_id))
 
+            focus_minutes = session['duration']
+            if session.get('timer_mode') in ('countup', 'none') and session.get('started_at'):
+                focus_minutes = max(1, int((datetime.now() - session['started_at']).total_seconds() // 60))
+
             PomodoroService._upsert_daily_statistics(
                 cursor,
                 user_id=user_id,
                 stat_date=date.today(),
                 completed_delta=1,
                 interrupted_delta=0,
-                focus_time_delta=session['duration']
+                focus_time_delta=focus_minutes
             )
 
             cursor.execute("""

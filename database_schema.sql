@@ -252,6 +252,28 @@ CREATE TABLE IF NOT EXISTS video_progress (
 
 -- ============================================
 -- 12. 学习计划表
+-- 错题本
+CREATE TABLE IF NOT EXISTS wrong_book_entries (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL COMMENT '用户ID',
+    title VARCHAR(255) NOT NULL COMMENT '错题标题',
+    course_name VARCHAR(255) DEFAULT NULL COMMENT '所属课程',
+    question_text MEDIUMTEXT DEFAULT NULL COMMENT '题目内容',
+    wrong_answer MEDIUMTEXT DEFAULT NULL COMMENT '错误答案',
+    correct_answer MEDIUMTEXT DEFAULT NULL COMMENT '正确答案',
+    knowledge_point VARCHAR(255) DEFAULT NULL COMMENT '知识点',
+    error_reason VARCHAR(255) DEFAULT NULL COMMENT '错误原因',
+    mastery_level INT NOT NULL DEFAULT 40 COMMENT '掌握度',
+    review_count INT NOT NULL DEFAULT 0 COMMENT '复盘次数',
+    next_review_date DATE DEFAULT NULL COMMENT '下次复盘时间',
+    status VARCHAR(20) NOT NULL DEFAULT 'active' COMMENT '状态',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_user_id (user_id),
+    INDEX idx_next_review_date (next_review_date),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='错题本表';
+
 -- ============================================
 CREATE TABLE IF NOT EXISTS study_plans (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -264,7 +286,7 @@ CREATE TABLE IF NOT EXISTS study_plans (
     completed_hours DECIMAL(8,2) NOT NULL DEFAULT 0 COMMENT '已完成学时',
     progress DECIMAL(5,2) NOT NULL DEFAULT 0 COMMENT '进度百分比',
     status VARCHAR(20) NOT NULL DEFAULT 'active' COMMENT '状态(active/paused/completed)',
-    completed_at TIMESTAMP NULL COMMENT '完成时间',
+    completed_at TIMESTAMP NULL DEFAULT NULL COMMENT '完成时间',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_user_id (user_id),
@@ -327,8 +349,8 @@ CREATE TABLE IF NOT EXISTS pomodoro_sessions (
     task_id INT COMMENT '关联任务ID',
     duration INT DEFAULT 25 COMMENT '时长(分钟)',
     status VARCHAR(20) NOT NULL COMMENT 'working/break/completed/interrupted',
-    started_at TIMESTAMP COMMENT '开始时间',
-    completed_at TIMESTAMP COMMENT '完成时间',
+    started_at TIMESTAMP NULL DEFAULT NULL COMMENT '开始时间',
+    completed_at TIMESTAMP NULL DEFAULT NULL COMMENT '完成时间',
     interruption_count INT DEFAULT 0 COMMENT '中断次数',
     white_noise VARCHAR(50) COMMENT '白噪音类型',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -371,7 +393,7 @@ CREATE TABLE IF NOT EXISTS export_tasks (
     file_size INT COMMENT '文件大小(字节)',
     error_message TEXT COMMENT '错误信息',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    completed_at TIMESTAMP COMMENT '完成时间',
+    completed_at TIMESTAMP NULL DEFAULT NULL COMMENT '完成时间',
     INDEX idx_user_id (user_id),
     INDEX idx_status (status),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -435,7 +457,7 @@ CREATE TABLE IF NOT EXISTS user_daily_tasks (
     progress INT DEFAULT 0 COMMENT '当前进度',
     target INT NOT NULL COMMENT '目标值',
     is_completed BOOLEAN DEFAULT FALSE COMMENT '是否完成',
-    completed_at TIMESTAMP COMMENT '完成时间',
+    completed_at TIMESTAMP NULL DEFAULT NULL COMMENT '完成时间',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_user_id (user_id),
@@ -550,9 +572,9 @@ CREATE TABLE IF NOT EXISTS user_path_progress (
     current_node_id INT COMMENT '当前节点ID',
     completed_nodes JSON COMMENT '已完成节点ID列表',
     progress_percentage INT DEFAULT 0 COMMENT '完成百分比',
-    started_at TIMESTAMP COMMENT '开始时间',
-    last_study_at TIMESTAMP COMMENT '最后学习时间',
-    completed_at TIMESTAMP COMMENT '完成时间',
+    started_at TIMESTAMP NULL DEFAULT NULL COMMENT '开始时间',
+    last_study_at TIMESTAMP NULL DEFAULT NULL COMMENT '最后学习时间',
+    completed_at TIMESTAMP NULL DEFAULT NULL COMMENT '完成时间',
     total_study_time INT DEFAULT 0 COMMENT '总学习时长(分钟)',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

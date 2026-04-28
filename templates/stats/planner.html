@@ -1,0 +1,501 @@
+{% extends "base.html" %}
+
+{% block title %}学习规划 - {{ app_name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .planner-page {
+        display: grid;
+        gap: 1rem;
+    }
+
+    .planner-board {
+        display: grid;
+        grid-template-columns: minmax(0, 0.95fr) minmax(420px, 1.05fr);
+        gap: 1rem;
+        align-items: start;
+    }
+
+    .planner-panel {
+        padding: 1rem;
+    }
+
+    .planner-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+        margin-bottom: 1rem;
+    }
+
+    .planner-head h1,
+    .planner-head h2,
+    .planner-head h3 {
+        margin: 0;
+        font-weight: 850;
+    }
+
+    .planner-head h1 {
+        font-size: 1.45rem;
+    }
+
+    .planner-head h2,
+    .planner-head h3 {
+        font-size: 1.08rem;
+    }
+
+    .draft-form,
+    .draft-editor,
+    .plan-list,
+    .course-list {
+        display: grid;
+        gap: 0.8rem;
+    }
+
+    .draft-form {
+        grid-template-columns: minmax(0, 1fr) 120px auto;
+    }
+
+    .draft-editor {
+        display: none;
+        margin-top: 1rem;
+        padding: 0.95rem;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.72);
+    }
+
+    .draft-editor.is-open {
+        display: grid;
+    }
+
+    .mini-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.75rem;
+    }
+
+    .plan-item,
+    .course-item,
+    .calendar-day,
+    .submit-row {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.72);
+    }
+
+    .plan-item {
+        padding: 0.95rem;
+    }
+
+    .plan-top {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.75rem;
+        align-items: start;
+    }
+
+    .plan-title {
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 850;
+    }
+
+    .plan-meta {
+        color: var(--muted);
+        font-size: 0.86rem;
+    }
+
+    .plan-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 0.45rem;
+    }
+
+    .plan-edit {
+        margin-top: 0.85rem;
+        padding-top: 0.85rem;
+        border-top: 1px solid var(--line);
+    }
+
+    .calendar-strip {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 0.7rem;
+    }
+
+    .calendar-day {
+        min-height: 104px;
+        padding: 0.8rem;
+    }
+
+    .calendar-day strong,
+    .calendar-day span {
+        display: block;
+    }
+
+    .gantt-shell {
+        overflow-x: auto;
+    }
+
+    .gantt-grid {
+        min-width: 960px;
+        display: grid;
+        grid-template-columns: 220px repeat({{ gantt_days|length }}, minmax(32px, 1fr));
+        gap: 0.42rem;
+        align-items: center;
+    }
+
+    .gantt-label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 750;
+    }
+
+    .gantt-day {
+        color: var(--muted);
+        text-align: center;
+        font-size: 0.76rem;
+    }
+
+    .gantt-cell {
+        height: 12px;
+        border-radius: 999px;
+        background: rgba(22, 32, 51, 0.08);
+    }
+
+    .gantt-cell.active {
+        background: linear-gradient(90deg, var(--blue), var(--teal));
+    }
+
+    .course-item {
+        padding: 0.85rem;
+    }
+
+    .status-dot {
+        width: 0.58rem;
+        height: 0.58rem;
+        display: inline-block;
+        border-radius: 999px;
+        background: var(--blue);
+    }
+
+    .status-dot.done {
+        background: var(--green);
+    }
+
+    @media (max-width: 1180px) {
+        .planner-board {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    @media (max-width: 760px) {
+        .draft-form,
+        .mini-grid,
+        .calendar-strip {
+            grid-template-columns: 1fr;
+        }
+
+        .plan-top {
+            grid-template-columns: 1fr;
+        }
+
+        .plan-actions {
+            justify-content: flex-start;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="planner-page">
+    <section class="planner-board">
+        <div class="card planner-panel">
+            <div class="planner-head">
+                <div>
+                    <span class="section-chip"><i class="bi bi-diagram-3"></i>学习规划</span>
+                    <h1 class="mt-3">生成草稿，确认后加入计划</h1>
+                </div>
+            </div>
+
+            <form id="planGeneratorForm" class="draft-form">
+                <input id="planGoal" class="form-control" placeholder="例如：30 天冲刺四级">
+                <input id="planDays" type="number" min="1" max="180" value="30" class="form-control">
+                <button class="btn btn-primary" type="submit">生成</button>
+            </form>
+
+            <div id="planDraftEditor" class="draft-editor">
+                <div class="planner-head mb-0">
+                    <h2>草稿</h2>
+                    <small class="text-muted" id="draftStatus">可修改后保存</small>
+                </div>
+                <input id="draftTitle" class="form-control" placeholder="计划名称">
+                <select id="draftCourseId" class="form-select">
+                    <option value="">不绑定课程</option>
+                    {% for course in courses %}
+                    <option value="{{ course.id }}">{{ course.title }}</option>
+                    {% endfor %}
+                </select>
+                <div class="mini-grid">
+                    <div>
+                        <label class="form-label small">开始日期</label>
+                        <input id="draftStartDate" type="date" class="form-control">
+                    </div>
+                    <div>
+                        <label class="form-label small">结束日期</label>
+                        <input id="draftEndDate" type="date" class="form-control">
+                    </div>
+                    <div>
+                        <label class="form-label small">目标学时</label>
+                        <input id="draftTargetHours" type="number" min="0.5" step="0.5" class="form-control">
+                    </div>
+                </div>
+                <textarea id="draftDescription" rows="10" class="form-control" placeholder="任务拆解、每日安排、复盘方式"></textarea>
+                <div class="d-flex gap-2 flex-wrap">
+                    <button id="saveDraftPlan" type="button" class="btn btn-primary">加入计划</button>
+                    <button id="clearDraftPlan" type="button" class="btn btn-outline-secondary">清空</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="card planner-panel">
+            <div class="planner-head">
+                <h2>我的计划</h2>
+                <a href="{{ url_for('stats.plan_create') }}" class="btn btn-sm btn-outline-primary">新建</a>
+            </div>
+            <div class="plan-list">
+                {% for plan in plans %}
+                <article class="plan-item">
+                    <div class="plan-top">
+                        <div>
+                            <h3 class="plan-title">
+                                <span class="status-dot {% if plan.status == 'completed' %}done{% endif %}"></span>
+                                {{ plan.title }}
+                            </h3>
+                            <div class="plan-meta mt-1">
+                                {{ plan.start_date.strftime('%m-%d') }} 至 {{ plan.end_date.strftime('%m-%d') }}
+                                · {{ plan.completed_hours }}h / {{ plan.target_hours }}h
+                            </div>
+                        </div>
+                        <div class="plan-actions">
+                            <span class="badge {% if plan.status == 'completed' %}text-bg-success{% elif plan.status == 'paused' %}text-bg-warning{% else %}text-bg-primary{% endif %}">
+                                {% if plan.status == 'completed' %}已完成{% elif plan.status == 'paused' %}已暂停{% else %}进行中{% endif %}
+                            </span>
+                            <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#editPlan{{ plan.id }}">修改</button>
+                            {% if plan.status != 'completed' %}
+                            <form method="post" action="{{ url_for('stats.plan_complete', plan_id=plan.id) }}">
+                                <input type="hidden" name="next" value="{{ url_for('stats.planner_showcase') }}">
+                                <button class="btn btn-sm btn-outline-success" type="submit">标记完成</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="progress mt-3">
+                        <div class="progress-bar" style="width: {{ plan.progress }}%;"></div>
+                    </div>
+
+                    <div class="collapse plan-edit" id="editPlan{{ plan.id }}">
+                        <form method="post" action="{{ url_for('stats.plan_edit', plan_id=plan.id) }}" class="draft-editor is-open">
+                            <input type="hidden" name="next" value="{{ url_for('stats.planner_showcase') }}">
+                            <input name="title" class="form-control" value="{{ plan.title }}" placeholder="计划名称">
+                            <select name="course_id" class="form-select">
+                                <option value="">不绑定课程</option>
+                                {% for course in courses %}
+                                <option value="{{ course.id }}" {% if plan.course_id == course.id %}selected{% endif %}>{{ course.title }}</option>
+                                {% endfor %}
+                            </select>
+                            <textarea name="description" rows="4" class="form-control" placeholder="计划说明">{{ plan.description or '' }}</textarea>
+                            <div class="mini-grid">
+                                <div>
+                                    <label class="form-label small">开始</label>
+                                    <input name="start_date" type="date" class="form-control" value="{{ plan.start_date.strftime('%Y-%m-%d') }}">
+                                </div>
+                                <div>
+                                    <label class="form-label small">结束</label>
+                                    <input name="end_date" type="date" class="form-control" value="{{ plan.end_date.strftime('%Y-%m-%d') }}">
+                                </div>
+                                <div>
+                                    <label class="form-label small">目标学时</label>
+                                    <input name="target_hours" type="number" min="0.5" step="0.5" class="form-control" value="{{ plan.target_hours }}">
+                                </div>
+                            </div>
+                            <select name="status" class="form-select">
+                                <option value="active" {% if plan.status == 'active' %}selected{% endif %}>进行中</option>
+                                <option value="paused" {% if plan.status == 'paused' %}selected{% endif %}>暂停</option>
+                                <option value="completed" {% if plan.status == 'completed' %}selected{% endif %}>已完成</option>
+                            </select>
+                            <div><button class="btn btn-primary" type="submit">保存修改</button></div>
+                        </form>
+                    </div>
+                </article>
+                {% else %}
+                <div class="submit-row p-3 text-muted">还没有计划。先在左侧生成一条草稿。</div>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+
+    <section class="card planner-panel">
+        <div class="planner-head">
+            <h2>未来 14 天</h2>
+        </div>
+        <div class="calendar-strip">
+            {% for item in calendar_days %}
+            <div class="calendar-day">
+                <strong>{{ item.label }}</strong>
+                <span class="small text-muted mt-1">{{ item.intensity }}%</span>
+                <div class="mt-3 small">
+                    {% for task in item.tasks %}
+                    <div>{{ task }}</div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section class="card planner-panel">
+        <div class="planner-head">
+            <h2>排期</h2>
+        </div>
+        {% if plans %}
+        <div class="gantt-shell">
+            <div class="gantt-grid">
+                <div></div>
+                {% for day in gantt_days %}
+                <div class="gantt-day">{{ day.strftime('%m/%d') }}</div>
+                {% endfor %}
+
+                {% for plan in plans %}
+                <div class="gantt-label">{{ plan.title }}</div>
+                {% for day in gantt_days %}
+                <div class="gantt-cell {% if plan.start_date <= day <= plan.end_date %}active{% endif %}"></div>
+                {% endfor %}
+                {% endfor %}
+            </div>
+        </div>
+        {% else %}
+        <div class="submit-row p-3 text-muted">暂无排期。</div>
+        {% endif %}
+    </section>
+
+    <section class="card planner-panel">
+        <div class="planner-head">
+            <h2>课程推进</h2>
+            <a href="{{ url_for('video.manual_course') }}" class="btn btn-sm btn-outline-primary">添加课程</a>
+        </div>
+        <div class="course-list">
+            {% for course in courses %}
+            <div class="course-item">
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                    <div>
+                        <strong>{{ course.title }}</strong>
+                        <div class="small text-muted">{{ '手动课程' if course.is_manual_course else (course.platform or '课程') }}</div>
+                    </div>
+                    <span class="badge text-bg-light">{{ course.progress_percent }}%</span>
+                </div>
+                <div class="progress mt-3">
+                    <div class="progress-bar" style="width: {{ course.progress_percent }}%;"></div>
+                </div>
+            </div>
+            {% else %}
+            <div class="submit-row p-3 text-muted">暂无课程。</div>
+            {% endfor %}
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(() => {
+    const form = document.getElementById('planGeneratorForm');
+    const editor = document.getElementById('planDraftEditor');
+    const goalInput = document.getElementById('planGoal');
+    const daysInput = document.getElementById('planDays');
+    const titleInput = document.getElementById('draftTitle');
+    const startInput = document.getElementById('draftStartDate');
+    const endInput = document.getElementById('draftEndDate');
+    const hoursInput = document.getElementById('draftTargetHours');
+    const descInput = document.getElementById('draftDescription');
+    const statusEl = document.getElementById('draftStatus');
+    const saveBtn = document.getElementById('saveDraftPlan');
+    const clearBtn = document.getElementById('clearDraftPlan');
+
+    const formatDate = (date) => date.toISOString().slice(0, 10);
+
+    const openDraft = (goal, days, description) => {
+        const start = new Date();
+        const end = new Date();
+        end.setDate(start.getDate() + Math.max(days - 1, 0));
+        titleInput.value = goal;
+        startInput.value = formatDate(start);
+        endInput.value = formatDate(end);
+        hoursInput.value = Math.max(days, 1);
+        descInput.value = description;
+        editor.classList.add('is-open');
+    };
+
+    form?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const goal = goalInput.value.trim();
+        const days = Number(daysInput.value || 30);
+        if (!goal) return;
+
+        statusEl.textContent = '生成中...';
+        openDraft(goal, days, `目标：${goal}\n周期：${days} 天\n\n第 1 阶段：梳理范围与基础内容\n第 2 阶段：按天推进核心任务\n第 3 阶段：集中复盘与查漏补缺`);
+
+        try {
+            const response = await fetch('{{ url_for("ai.plan") }}', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ content: goal, duration_days: days, model: 'DeepSeek-V4-Flash' })
+            });
+            const data = await response.json();
+            if (response.ok && data.success && data.plan) {
+                descInput.value = data.plan;
+                statusEl.textContent = '已生成，可修改';
+            } else {
+                statusEl.textContent = data.message || '已生成基础草稿';
+            }
+        } catch (error) {
+            statusEl.textContent = '已生成基础草稿';
+        }
+    });
+
+    saveBtn?.addEventListener('click', async () => {
+        statusEl.textContent = '保存中...';
+        try {
+            const response = await fetch('{{ url_for("stats.planner_showcase_create") }}', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    title: titleInput.value.trim(),
+                    description: descInput.value.trim(),
+                    start_date: startInput.value,
+                    end_date: endInput.value,
+                    target_hours: hoursInput.value
+                    ,course_id: document.getElementById('draftCourseId')?.value || null
+                })
+            });
+            const data = await response.json();
+            if (!response.ok || !data.success) throw new Error(data.message || '保存失败');
+            statusEl.textContent = '已加入计划';
+            window.location.reload();
+        } catch (error) {
+            statusEl.textContent = error.message || '保存失败';
+        }
+    });
+
+    clearBtn?.addEventListener('click', () => {
+        editor.classList.remove('is-open');
+        titleInput.value = '';
+        descInput.value = '';
+        statusEl.textContent = '可修改后保存';
+    });
+})();
+</script>
+{% endblock %}

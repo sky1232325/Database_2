@@ -1,237 +1,161 @@
 {% extends "base.html" %}
 
-{% block title %}数据统计 - {{ super() }}{% endblock %}
+{% block title %}学习统计 - {{ app_name }}{% endblock %}
 
 {% block content %}
-<div class="container mt-4">
-    <h2 class="mb-4"><i class="bi bi-bar-chart-line"></i> 学习数据统计</h2>
-    
-    <!-- 实时学习数据 -->
-    <div class="row mb-4">
-        <div class="col-md-3">
-            <div class="card text-white bg-primary">
-                <div class="card-body">
-                    <h6 class="card-title"><i class="bi bi-clock"></i> 今日学习</h6>
-                    <h3 class="mb-0" id="todayTime">-- 小时</h3>
-                    <small>实时更新</small>
-                </div>
-            </div>
+<section class="page-hero">
+    <span class="eyebrow">学习统计</span>
+    <h1 class="mt-3">把总量、趋势和近期记录放到同一层</h1>
+    <p>这里主要用来看投入节奏、平台分布和最近学习记录，和工作台、规划页保持同一套布局风格。</p>
+</section>
+
+<div class="metric-grid mb-4">
+    <div class="card metric-card">
+        <span class="metric-icon">今</span>
+        <div class="metric-value" id="todayTime">-- 小时</div>
+        <div class="metric-label">今日学习</div>
+        <div class="metric-meta">页面打开后会自动刷新。</div>
+    </div>
+    <div class="card metric-card">
+        <span class="metric-icon">周</span>
+        <div class="metric-value" id="weekTime">-- 小时</div>
+        <div class="metric-label">本周学习</div>
+        <div class="metric-meta">适合观察阶段投入强度。</div>
+    </div>
+    <div class="card metric-card">
+        <span class="metric-icon">连</span>
+        <div class="metric-value" id="streakDays">-- 天</div>
+        <div class="metric-label">连续学习</div>
+        <div class="metric-meta">持续性比单日爆发更重要。</div>
+    </div>
+    <div class="card metric-card">
+        <span class="metric-icon">级</span>
+        <div class="metric-value">Lv.{{ stats.level }}</div>
+        <div class="metric-label">当前等级</div>
+        <div class="metric-meta">经验值 {{ stats.experience }}</div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-md-4">
+        <div class="card metric-card">
+            <span class="metric-icon">时</span>
+            <div class="metric-value">{{ stats.total_study_time }}</div>
+            <div class="metric-label">累计学习小时</div>
         </div>
-        <div class="col-md-3">
-            <div class="card text-white bg-success">
-                <div class="card-body">
-                    <h6 class="card-title"><i class="bi bi-calendar-week"></i> 本周学习</h6>
-                    <h3 class="mb-0" id="weekTime">-- 小时</h3>
-                    <small>持续记录中</small>
-                </div>
-            </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card metric-card">
+            <span class="metric-icon">课</span>
+            <div class="metric-value">{{ stats.video_count }}</div>
+            <div class="metric-label">课程资源数</div>
         </div>
-        <div class="col-md-3">
-            <div class="card text-white bg-info">
-                <div class="card-body">
-                    <h6 class="card-title"><i class="bi bi-fire"></i> 连续学习</h6>
-                    <h3 class="mb-0" id="streakDays">-- 天</h3>
-                    <small>保持习惯</small>
-                </div>
-            </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card metric-card">
+            <span class="metric-icon">记</span>
+            <div class="metric-value">{{ stats.note_count }}</div>
+            <div class="metric-label">笔记数量</div>
         </div>
-        <div class="col-md-3">
-            <div class="card text-white bg-warning">
-                <div class="card-body">
-                    <h6 class="card-title"><i class="bi bi-trophy"></i> 当前等级</h6>
-                    <h3 class="mb-0">Lv.{{ stats.level }}</h3>
-                    <small>经验值: {{ stats.experience }}</small>
-                </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">近 30 天学习趋势</h5>
+                <span class="badge text-bg-light">分钟</span>
+            </div>
+            <div class="card-body">
+                <canvas id="trendChart" height="120"></canvas>
             </div>
         </div>
     </div>
-    
-    <!-- 概览卡片 -->
-    <div class="row mb-4">
-        <div class="col-md-4">
-            <div class="card">
-                <div class="card-body">
-                    <h6 class="card-title"><i class="bi bi-hourglass-split"></i> 总学习时长</h6>
-                    <h3 class="mb-0">{{ stats.total_study_time }} 小时</h3>
-                    <small class="text-muted">累计学习时间</small>
-                </div>
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">平台分布</h5>
+                <span class="badge text-bg-light">{{ platform_labels|length }}</span>
             </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card">
-                <div class="card-body">
-                    <h6 class="card-title"><i class="bi bi-camera-video"></i> 学习视频</h6>
-                    <h3 class="mb-0">{{ stats.video_count }}</h3>
-                    <small class="text-muted">已收藏视频</small>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card">
-                <div class="card-body">
-                    <h6 class="card-title"><i class="bi bi-journal-text"></i> 学习笔记</h6>
-                    <h3 class="mb-0">{{ stats.note_count }}</h3>
-                    <small class="text-muted">创建的笔记</small>
-                </div>
-            </div>
-        </div>
-    </div>
-    
-    <!-- 学习趋势图表 -->
-    <div class="row mb-4">
-        <div class="col-md-8">
-            <div class="card">
-                <div class="card-header">
-                    <h5 class="mb-0"><i class="bi bi-graph-up"></i> 近30天学习趋势</h5>
-                </div>
-                <div class="card-body">
-                    <canvas id="studyTrendChart"></canvas>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card">
-                <div class="card-header">
-                    <h5 class="mb-0"><i class="bi bi-pie-chart"></i> 学习内容分布</h5>
-                </div>
-                <div class="card-body">
-                    <canvas id="contentDistributionChart"></canvas>
-                </div>
-            </div>
-        </div>
-    </div>
-    
-    <!-- 最近学习记录 -->
-    <div class="row">
-        <div class="col-12">
-            <div class="card">
-                <div class="card-header">
-                    <h5 class="mb-0"><i class="bi bi-clock-history"></i> 最近学习记录</h5>
-                </div>
-                <div class="card-body">
-                    <div class="table-responsive">
-                        <table class="table table-hover">
-                            <thead>
-                                <tr>
-                                    <th>日期</th>
-                                    <th>学习内容</th>
-                                    <th>学习时长</th>
-                                    <th>完成进度</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for record in recent_records %}
-                                <tr>
-                                    <td>{{ record.study_date }}</td>
-                                    <td>
-                                        <a href="{{ url_for('video.detail', video_id=record.video_id) }}">
-                                            {{ record.video_title }}
-                                        </a>
-                                    </td>
-                                    <td>{{ record.study_duration }} 分钟</td>
-                                    <td>
-                                        <div class="progress" style="height: 20px;">
-                                            <div class="progress-bar" role="progressbar" 
-                                                 style="width: {{ record.progress }}%"
-                                                 aria-valuenow="{{ record.progress }}" 
-                                                 aria-valuemin="0" aria-valuemax="100">
-                                                {{ record.progress }}%
-                                            </div>
-                                        </div>
-                                    </td>
-                                </tr>
-                                {% else %}
-                                <tr>
-                                    <td colspan="4" class="text-center text-muted">暂无学习记录</td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+            <div class="card-body">
+                <canvas id="platformChart" height="220"></canvas>
             </div>
         </div>
     </div>
 </div>
 
+<div class="row g-4 mt-1">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">最近学习记录</h5>
+                <a href="{{ url_for('stats.summary') }}" class="btn btn-sm btn-outline-primary">查看汇总接口</a>
+            </div>
+            <div class="card-body">
+                {% if recent_records %}
+                <div class="list-group list-group-flush">
+                    {% for record in recent_records %}
+                    <div class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-start gap-3">
+                            <div>
+                                <div class="fw-semibold">{{ record.video_title }}</div>
+                                <small class="text-muted d-block mt-1">{{ record.study_date }}</small>
+                            </div>
+                            <span class="badge text-bg-light">{{ record.duration }} 分钟</span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-muted">最近还没有学习记录。</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
-// 学习趋势图
-const trendCtx = document.getElementById('studyTrendChart').getContext('2d');
-new Chart(trendCtx, {
-    type: 'line',
-    data: {
-        labels: {{ trend_labels|tojson }},
-        datasets: [{
-            label: '学习时长(分钟)',
-            data: {{ trend_data|tojson }},
-            borderColor: 'rgb(75, 192, 192)',
-            backgroundColor: 'rgba(75, 192, 192, 0.2)',
-            tension: 0.1
-        }]
-    },
-    options: {
-        responsive: true,
-        plugins: {
-            legend: {
-                display: true
-            }
+(() => {
+    new Chart(document.getElementById('trendChart'), {
+        type: 'line',
+        data: {
+            labels: {{ trend_labels|tojson }},
+            datasets: [{
+                label: '学习分钟',
+                data: {{ trend_data|tojson }},
+                borderColor: '#183153',
+                backgroundColor: 'rgba(24, 49, 83, 0.12)',
+                fill: true,
+                tension: 0.35
+            }]
         },
-        scales: {
-            y: {
-                beginAtZero: true
-            }
-        }
-    }
-});
+        options: { plugins: { legend: { display: false } } }
+    });
 
-// 内容分布图
-const distCtx = document.getElementById('contentDistributionChart').getContext('2d');
-new Chart(distCtx, {
-    type: 'doughnut',
-    data: {
-        labels: {{ platform_labels|tojson }},
-        datasets: [{
-            data: {{ platform_data|tojson }},
-            backgroundColor: [
-                'rgb(255, 99, 132)',
-                'rgb(54, 162, 235)',
-                'rgb(255, 205, 86)',
-                'rgb(75, 192, 192)'
-            ]
-        }]
-    },
-    options: {
-        responsive: true,
-        plugins: {
-            legend: {
-                position: 'bottom'
-            }
+    new Chart(document.getElementById('platformChart'), {
+        type: 'doughnut',
+        data: {
+            labels: {{ platform_labels|tojson }},
+            datasets: [{
+                data: {{ platform_data|tojson }},
+                backgroundColor: ['#183153', '#e97039', '#70b8ff', '#ffcf6e', '#6f8eb3', '#bcd8f6']
+            }]
         }
-    }
-});
+    });
 
-// ========== 实时数据更新 ==========
-function updateRealtimeStats() {
-    fetch('/stats/realtime')
-        .then(res => res.json())
-        .then(data => {
-            if (data.success) {
-                const stats = data.data;
-                document.getElementById('todayTime').textContent = stats.today_hours + ' 小时';
-                document.getElementById('weekTime').textContent = stats.week_hours + ' 小时';
-                document.getElementById('streakDays').textContent = stats.streak_days + ' 天';
-            }
+    fetch('{{ url_for("stats.realtime") }}')
+        .then((response) => response.json())
+        .then((data) => {
+            if (!data.success) return;
+            document.getElementById('todayTime').textContent = `${data.data.today_hours} 小时`;
+            document.getElementById('weekTime').textContent = `${data.data.week_hours} 小时`;
+            document.getElementById('streakDays').textContent = `${data.data.streak_days} 天`;
         })
-        .catch(err => {
-            console.error('获取实时数据失败:', err);
-        });
-}
-
-// 页面加载时立即更新
-updateRealtimeStats();
-
-// 每30秒更新一次
-setInterval(updateRealtimeStats, 30000);
+        .catch(() => {});
+})();
 </script>
 {% endblock %}

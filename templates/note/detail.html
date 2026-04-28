@@ -36,6 +36,9 @@
                                 <a href="{{ url_for('note.edit', id=note.id) }}" class="btn btn-sm btn-success">
                                     <i class="bi bi-pencil"></i> 编辑
                                 </a>
+                                <button id="togglePublicBtn" class="btn btn-sm {{ 'btn-outline-secondary' if note.is_public else 'btn-outline-primary' }}" onclick="togglePublic({{ note.id }})">
+                                    <i class="bi bi-globe2"></i> {{ '转为私密' if note.is_public else '公开到社区' }}
+                                </button>
                                 <button class="btn btn-sm btn-danger" onclick="deleteNote({{ note.id }})">
                                     <i class="bi bi-trash"></i> 删除
                                 </button>
@@ -43,10 +46,10 @@
                         </div>
                     </div>
                     
-                    <!-- AI摘要 -->
+                    <!-- 摘要 -->
                     {% if note.summary %}
                     <div class="alert alert-info">
-                        <h6><i class="bi bi-lightbulb"></i> AI摘要</h6>
+                        <h6><i class="bi bi-lightbulb"></i> 摘要</h6>
                         <p class="mb-0">{{ note.summary }}</p>
                     </div>
                     {% endif %}
@@ -74,10 +77,10 @@
             </div>
             {% endif %}
             
-            <!-- AI智能助手 -->
+            <!-- 学习助手 -->
             <div class="card mb-3">
                 <div class="card-header">
-                    <h6 class="mb-0"><i class="bi bi-robot"></i> AI智能助手</h6>
+                    <h6 class="mb-0"><i class="bi bi-robot"></i> 学习助手</h6>
                 </div>
                 <div class="card-body">
                     <div class="d-grid gap-2">
@@ -95,7 +98,7 @@
                         </button>
                     </div>
                     
-                    <!-- AI结果显示区域 -->
+                    <!-- 结果显示区域 -->
                     <div id="aiResultArea" class="mt-3" style="display: none;">
                         <hr>
                         <div id="aiResultContent"></div>
@@ -146,7 +149,30 @@ function deleteNote(noteId) {
     }
 }
 
-// AI智能分析功能
+function togglePublic(noteId) {
+    const btn = document.getElementById('togglePublicBtn');
+    const oldText = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> 处理中';
+    fetch(`/note/${noteId}/toggle-public`, { method: 'POST' })
+        .then(response => response.json())
+        .then(data => {
+            if (!data.success) throw new Error(data.message || '操作失败');
+            btn.className = `btn btn-sm ${data.is_public ? 'btn-outline-secondary' : 'btn-outline-primary'}`;
+            btn.innerHTML = `<i class="bi bi-globe2"></i> ${data.is_public ? '转为私密' : '公开到社区'}`;
+            alert(data.message);
+            window.location.reload();
+        })
+        .catch(error => {
+            btn.innerHTML = oldText;
+            alert(error.message || '操作失败');
+        })
+        .finally(() => {
+            btn.disabled = false;
+        });
+}
+
+// 辅助分析功能
 function aiAnalyze(type) {
     const content = `{{ note.content|safe }}`.replace(/<[^>]*>/g, ''); // 移除HTML标签
     const resultArea = document.getElementById('aiResultArea');
@@ -154,7 +180,7 @@ function aiAnalyze(type) {
     
     // 显示加载状态
     resultArea.style.display = 'block';
-    resultContent.innerHTML = '<div class="text-center"><div class="spinner-border text-primary" role="status"><span class="visually-hidden">AI处理中...</span></div><p class="mt-2">AI处理中...</p></div>';
+    resultContent.innerHTML = '<div class="text-center"><div class="spinner-border text-primary" role="status"><span class="visually-hidden">处理中...</span></div><p class="mt-2">处理中...</p></div>';
     
     let action = '';
     let prompt = '';
@@ -178,7 +204,7 @@ function aiAnalyze(type) {
             break;
     }
     
-    // 调用AI API
+    // 调用辅助处理接口
     fetch('/api/note/ai-assist', {
         method: 'POST',
         headers: {
@@ -202,7 +228,7 @@ function aiAnalyze(type) {
             
             resultContent.innerHTML = `
                 <div class="alert alert-success">
-                    <h6 class="alert-heading"><i class="bi bi-check-circle"></i> AI分析结果</h6>
+                    <h6 class="alert-heading"><i class="bi bi-check-circle"></i> 分析结果</h6>
                     <hr>
                     ${formattedResult}
                 </div>
@@ -210,7 +236,7 @@ function aiAnalyze(type) {
         } else {
             resultContent.innerHTML = `
                 <div class="alert alert-danger">
-                    <i class="bi bi-exclamation-triangle"></i> AI处理失败: ${data.message}
+                    <i class="bi bi-exclamation-triangle"></i> 处理失败: ${data.message}
                 </div>
             `;
         }

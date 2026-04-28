@@ -5,6 +5,11 @@
 from datetime import datetime, date, timedelta
 from typing import Dict, List, Optional
 import json
+import MySQLdb.cursors
+
+
+def _dict_cursor(conn):
+    return conn.cursor(MySQLdb.cursors.DictCursor)
 
 
 class GamificationService:
@@ -32,7 +37,7 @@ class GamificationService:
         Returns:
             签到结果
         """
-        cursor = conn.cursor(dictionary=True)
+        cursor = _dict_cursor(conn)
         try:
             today = date.today()
             yesterday = today - timedelta(days=1)
@@ -119,7 +124,7 @@ class GamificationService:
         Returns:
             签到状态
         """
-        cursor = conn.cursor(dictionary=True)
+        cursor = _dict_cursor(conn)
         try:
             today = date.today()
             
@@ -186,7 +191,7 @@ class GamificationService:
         Returns:
             任务列表
         """
-        cursor = conn.cursor(dictionary=True)
+        cursor = _dict_cursor(conn)
         try:
             today = date.today()
             
@@ -226,7 +231,7 @@ class GamificationService:
             task_type: 任务类型
             increment: 增量
         """
-        cursor = conn.cursor(dictionary=True)
+        cursor = _dict_cursor(conn)
         try:
             today = date.today()
             
@@ -274,7 +279,7 @@ class GamificationService:
         Returns:
             领取结果
         """
-        cursor = conn.cursor(dictionary=True)
+        cursor = _dict_cursor(conn)
         try:
             # 检查任务完成状态
             cursor.execute("""
@@ -328,7 +333,7 @@ class GamificationService:
         Returns:
             钱包信息
         """
-        cursor = conn.cursor(dictionary=True)
+        cursor = _dict_cursor(conn)
         try:
             cursor.execute("""
                 SELECT * FROM user_wallet
@@ -368,7 +373,7 @@ class GamificationService:
         Returns:
             交易记录列表
         """
-        cursor = conn.cursor(dictionary=True)
+        cursor = _dict_cursor(conn)
         try:
             cursor.execute("""
                 SELECT * FROM wallet_transactions
@@ -396,7 +401,7 @@ class GamificationService:
         Returns:
             排行榜数据
         """
-        cursor = conn.cursor(dictionary=True)
+        cursor = _dict_cursor(conn)
         try:
             today = date.today()
             

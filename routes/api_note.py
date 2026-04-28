@@ -7,6 +7,37 @@ from .utils import get_db, token_required
 from services.ai_service import AIService
 from datetime import datetime
 import json
+import re
+
+
+def _fallback_ai_result(action, content):
+    text = (content or '').strip()
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    first_lines = lines[:6] or [text[:120] or '暂无内容']
+    if action == 'summarize':
+        return '摘要：\n' + '\n'.join(f'- {line[:80]}' for line in first_lines[:4])
+    if action == 'expand':
+        return text + '\n\n补充整理：\n- 核心概念：请补充定义、例子和适用场景。\n- 易错点：记录容易混淆的地方。\n- 复习动作：用 1-2 道题检验掌握情况。'
+    if action == 'polish':
+        return '\n'.join(first_lines)
+    if action == 'translate':
+        return '当前外部接口不可用，已保留原文：\n\n' + text
+    if action == 'explain':
+        return f'概念解释：\n- 主题：{first_lines[0]}\n- 可以从定义、作用、例子和常见误区四个角度继续整理。'
+    if action == 'quiz':
+        return '**1. 这段笔记的核心知识点是什么？**\n\nA. 请根据笔记内容作答\n\n*答案：A*\n\n*解析：用于快速自测当前笔记是否理解。*'
+    return text
+
+
+def _fallback_keywords(content, count=10):
+    words = []
+    for token in re.split(r'[\s,，。；;、.!！?？()\[\]{}<>《》"\']+', content or ''):
+        token = token.strip()
+        if len(token) >= 2 and token not in words:
+            words.append(token)
+        if len(words) >= count:
+            break
+    return ','.join(words or ['学习笔记'])
 
 api_note_bp = Blueprint('api_note', __name__)
 
@@ -439,55 +470,46 @@ def api_ai_assist():
                 'message': '参数不完整'
             }), 400
         
-        # 初始化AI服务
-        ai_service = AIService()
-        
-        # 根据不同操作调用AI
-        result = None
-        
-        if action == 'summarize':
-            # 生成摘要
-            result = ai_service.summarize_text(content, length='medium')
-            
-        elif action == 'expand':
-            # 扩展内容
-            prompt = f"请详细扩展以下内容，补充相关知识点和例子:\n\n{content}"
-            result = ai_service.ask_question(prompt)
-            
-        elif action == 'polish':
-            # 润色优化
-            result = ai_service.improve_writing(content, aspect='all')
-            
-        elif action == 'translate':
-            # 自动检测语言并翻译
-            # 如果包含中文，翻译成英文；否则翻译成中文
-            if any('\u4e00' <= char <= '\u9fff' for char in content):
-                result = ai_service.translate_text(content, target_lang='en', source_lang='zh')
-            else:
-                result = ai_service.translate_text(content, target_lang='zh', source_lang='en')
-                
-        elif action == 'explain':
-            # 解释概念
-            result = ai_service.explain_concept(content, depth='detailed')
-            
-        elif action == 'quiz':
-            # 生成测试题
-            quiz_data = ai_service.generate_quiz(content, count=3, difficulty='medium')
-            # 将测试题格式化为Markdown
-            result = ""
-            for i, q in enumerate(quiz_data, 1):
-                result += f"**{i}. {q['question']}**\n\n"
-                for j, opt in enumerate(q['options']):
-                    result += f"  {chr(65+j)}. {opt}\n"
-                result += f"\n*答案: {chr(65+q['answer'])}*\n"
-                if q.get('explanation'):
-                    result += f"\n*解析: {q['explanation']}*\n"
-                result += "\n---\n\n"
-        else:
+        if action not in ('summarize', 'expand', 'polish', 'translate', 'explain', 'quiz'):
             return jsonify({
                 'success': False,
                 'message': f'不支持的操作: {action}'
             }), 400
+
+        try:
+            ai_service = AIService()
+            result = None
+            if action == 'summarize':
+                result = ai_service.summarize_text(content, length='medium')
+            elif action == 'expand':
+                result = ai_service.ask_question(f"请详细扩展以下内容，补充相关知识点和例子:\n\n{content}")
+            elif action == 'polish':
+                result = ai_service.improve_writing(content, aspect='all')
+            elif action == 'translate':
+                if any('\u4e00' <= char <= '\u9fff' for char in content):
+                    result = ai_service.translate_text(content, target_lang='en', source_lang='zh')
+                else:
+                    result = ai_service.translate_text(content, target_lang='zh', source_lang='en')
+            elif action == 'explain':
+                result = ai_service.explain_concept(content, depth='detailed')
+            elif action == 'quiz':
+                quiz_data = ai_service.generate_quiz(content, count=3, difficulty='medium')
+                result = ""
+                if isinstance(quiz_data, str):
+                    result = quiz_data
+                else:
+                    for i, q in enumerate(quiz_data, 1):
+                        result += f"**{i}. {q['question']}**\n\n"
+                        for j, opt in enumerate(q['options']):
+                            result += f"  {chr(65+j)}. {opt}\n"
+                        result += f"\n*答案: {chr(65+q['answer'])}*\n"
+                        if q.get('explanation'):
+                            result += f"\n*解析: {q['explanation']}*\n"
+                        result += "\n---\n\n"
+            if not result:
+                result = _fallback_ai_result(action, content)
+        except Exception:
+            result = _fallback_ai_result(action, content)
         
         return jsonify({
             'success': True,
@@ -520,11 +542,10 @@ def api_extract_keywords():
                 'message': '内容不能为空'
             }), 400
         
-        # 初始化AI服务
-        ai_service = AIService()
-        
-        # 提取关键词
-        keywords = ai_service.extract_keywords(content, count=10)
+        try:
+            keywords = AIService().extract_keywords(content, count=10)
+        except Exception:
+            keywords = _fallback_keywords(content, count=10)
         
         return jsonify({
             'success': True,

@@ -4,13 +4,134 @@ B站视频服务 - 处理B站视频分P提取
 import yt_dlp
 import re
 import requests
+import threading
+import time
 from urllib.parse import urlparse, parse_qs
 
 class BilibiliService:
     """B站视频服务"""
     
+    _stream_cache = {}
+    _stream_cache_lock = threading.Lock()
+
     def __init__(self, db_connection):
         self.db = db_connection
+
+    def _build_bilibili_headers(self):
+        return {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+            'Referer': 'https://www.bilibili.com/',
+            'Origin': 'https://www.bilibili.com',
+            'Accept': '*/*',
+            'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+            'Connection': 'keep-alive'
+        }
+
+    def _get_cached_stream_info(self, cache_key):
+        with self._stream_cache_lock:
+            item = self._stream_cache.get(cache_key)
+            if not item:
+                return None
+            if item.get('expires_at', 0) <= time.time():
+                self._stream_cache.pop(cache_key, None)
+                return None
+            return dict(item)
+
+    def _set_cached_stream_info(self, cache_key, info, ttl=600):
+        payload = dict(info)
+        payload['expires_at'] = time.time() + ttl
+        with self._stream_cache_lock:
+            self._stream_cache[cache_key] = payload
+
+    def _pick_progressive_format(self, formats, max_height=720):
+        progressive = []
+        fallback = []
+
+        for fmt in formats or []:
+            stream_url = fmt.get('url')
+            if not stream_url:
+                continue
+            if fmt.get('vcodec') == 'none':
+                continue
+
+            height = int(fmt.get('height') or 0)
+            ext = (fmt.get('ext') or '').lower()
+            protocol = (fmt.get('protocol') or '').lower()
+            acodec = fmt.get('acodec')
+
+            score = (
+                1 if acodec and acodec != 'none' else 0,
+                1 if ext == 'mp4' else 0,
+                1 if protocol in ('http', 'https') else 0,
+                min(height, max_height or height or 0)
+            )
+
+            if acodec and acodec != 'none':
+                progressive.append((score, fmt))
+            else:
+                fallback.append((score, fmt))
+
+        if progressive:
+            progressive.sort(key=lambda item: item[0], reverse=True)
+            return progressive[0][1]
+        if fallback:
+            fallback.sort(key=lambda item: item[0], reverse=True)
+            return fallback[0][1]
+        return None
+
+    def get_bilibili_stream_info(self, url, quality='720p'):
+        """
+        获取适合 HTML5 播放器使用的 B 站流信息。
+        仅优先选择可直接播放的渐进式视频流。
+        """
+        cache_key = f"{url}|{quality}"
+        cached = self._get_cached_stream_info(cache_key)
+        if cached:
+            return cached
+
+        max_height = 720
+        match = re.search(r'(\d+)', str(quality or '720'))
+        if match:
+            max_height = int(match.group(1))
+
+        stream_info = self.get_bilibili_stream_info(url, quality=quality)
+        if stream_info and stream_info.get('source_url'):
+            return stream_info['source_url']
+
+        ydl_opts = {
+            'quiet': True,
+            'no_warnings': True,
+            'skip_download': True,
+            'http_headers': self._build_bilibili_headers(),
+            'format': f'best[ext=mp4][height<={max_height}]/best[height<={max_height}]/best'
+        }
+
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+
+        selected_format = self._pick_progressive_format(info.get('formats') or [], max_height=max_height)
+        if not selected_format and info.get('url'):
+            selected_format = info
+
+        if not selected_format or not selected_format.get('url'):
+            return None
+
+        ext = (selected_format.get('ext') or 'mp4').lower()
+        content_type = 'video/mp4'
+        if ext == 'flv':
+            content_type = 'video/x-flv'
+        elif ext == 'm3u8':
+            content_type = 'application/vnd.apple.mpegurl'
+
+        stream_info = {
+            'source_url': selected_format['url'],
+            'content_type': content_type,
+            'ext': ext,
+            'headers': self._build_bilibili_headers(),
+            'quality': selected_format.get('format_note') or selected_format.get('format') or quality
+        }
+        self._set_cached_stream_info(cache_key, stream_info)
+        return stream_info
     
     def _get_cover_from_bilibili_api(self, bv_id):
         """

@@ -1,19 +1,17 @@
 {% extends "base.html" %}
 
-{% block title %}视频资源 - {{ app_name }}{% endblock %}
+{% block title %}课程资源 - {{ app_name }}{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <h2 class="mb-0"><i class="bi bi-play-circle"></i> 视频与课程</h2>
-    <div class="d-flex gap-2">
-        <a href="{{ url_for('video.manual_course') }}" class="btn btn-outline-primary btn-sm">
-            <i class="bi bi-journal-plus"></i> 手动课程
-        </a>
-        <a href="{{ url_for('video.add') }}" class="btn btn-primary btn-sm">
-            <i class="bi bi-plus-circle"></i> 添加视频
-        </a>
+<section class="page-hero">
+    <span class="eyebrow"><i class="bi bi-collection-play"></i>课程资源库</span>
+    <h1>统一管理作品演示中的视频课程与手动课程</h1>
+    <p>这里承接学习闭环的第一步：录入资源、查看进度、进入详情页做笔记和复习整理。</p>
+    <div class="d-flex gap-2 flex-wrap mt-2">
+        <a href="{{ url_for('video.add') }}" class="btn btn-primary"><i class="bi bi-plus-circle"></i>添加视频</a>
+        <a href="{{ url_for('video.manual_course') }}" class="btn btn-outline-primary"><i class="bi bi-journal-plus"></i>手动课程</a>
     </div>
-</div>
+</section>
 
 <div class="card mb-3">
     <div class="card-body">
@@ -41,61 +39,78 @@
 </div>
 
 {% if videos %}
-<div class="row g-3">
+<div class="section-grid-3">
     {% for video in videos %}
-    <div class="col-md-4">
-        <div class="card h-100">
-            {% if video.thumbnail %}
-            <img src="{{ video.thumbnail }}" class="card-img-top" alt="{{ video.title }}" referrerpolicy="no-referrer" style="height: 180px; object-fit: cover;">
+    <article class="card h-100">
+        {% if video.thumbnail %}
+        <img src="{{ video.thumbnail }}" class="card-img-top" alt="{{ video.title }}" referrerpolicy="no-referrer" loading="lazy" decoding="async" style="height: 180px; object-fit: cover;">
+        {% else %}
+        <div class="card-img-top d-flex align-items-center justify-content-center" style="height: 180px; background: linear-gradient(135deg, rgba(45,114,217,.14), rgba(15,139,141,.12));">
+            <i class="bi bi-camera-video display-4 text-primary"></i>
+        </div>
+        {% endif %}
+        <div class="card-body">
+            <h5 class="card-title text-truncate" title="{{ video.title }}">{{ video.title }}</h5>
+            {% if video.description %}
+            <p class="card-text small text-muted">{{ video.description[:90] }}{% if video.description|length > 90 %}...{% endif %}</p>
             {% else %}
-            <div class="card-img-top bg-secondary d-flex align-items-center justify-content-center" style="height: 180px;">
-                <i class="bi bi-camera-video display-4 text-white"></i>
-            </div>
+            <p class="card-text small text-muted">进入详情页后可继续学习、记录笔记并查看进度。</p>
             {% endif %}
-            <div class="card-body">
-                <h5 class="card-title text-truncate">{{ video.title }}</h5>
-                {% if video.description %}
-                <p class="card-text small text-muted">{{ video.description[:80] }}{% if video.description|length > 80 %}...{% endif %}</p>
-                {% endif %}
-                <div class="d-flex flex-wrap gap-2 mb-2">
-                    <span class="badge bg-primary">{{ video.platform or '未知平台' }}</span>
-                    {% if video.is_manual_course %}
-                    <span class="badge bg-dark">手动课程</span>
-                    {% endif %}
-                    {% if video.course_total_pages %}
-                    <span class="badge bg-info">{{ video.course_completed_pages or 0 }}/{{ video.course_total_pages }} 页</span>
-                    {% endif %}
-                </div>
-                <div class="d-flex justify-content-between">
-                    <a href="{{ url_for('video.detail', video_id=video.id) }}" class="btn btn-sm btn-outline-primary">查看</a>
-                    <button class="btn btn-sm btn-outline-danger" onclick="deleteVideo({{ video.id }})">删除</button>
-                </div>
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                <span class="badge text-bg-primary">{{ video.platform or '未知平台' }}</span>
+                {% if video.is_manual_course %}<span class="badge text-bg-dark">手动课程</span>{% endif %}
+                {% if video.course_total_pages %}<span class="badge text-bg-info">{{ video.course_completed_pages or 0 }}/{{ video.course_total_pages }} 页</span>{% endif %}
+            </div>
+            <div class="d-flex justify-content-between gap-2">
+                <a href="{{ url_for('video.detail', video_id=video.id) }}" class="btn btn-sm btn-outline-primary">查看</a>
+                <button class="btn btn-sm btn-outline-danger" type="button" onclick="deleteVideo({{ video.id }})">删除</button>
             </div>
         </div>
-    </div>
+    </article>
     {% endfor %}
 </div>
+
+{% if total_pages > 1 %}
+<nav class="mt-4" aria-label="课程分页">
+    <ul class="pagination justify-content-center mb-0">
+        <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+            <a class="page-link" href="{{ url_for('video.index', page=page-1, platform=platform, search=search) }}">上一页</a>
+        </li>
+        <li class="page-item disabled">
+            <span class="page-link">第 {{ page }} / {{ total_pages }} 页，共 {{ total_count }} 条</span>
+        </li>
+        <li class="page-item {% if page >= total_pages %}disabled{% endif %}">
+            <a class="page-link" href="{{ url_for('video.index', page=page+1, platform=platform, search=search) }}">下一页</a>
+        </li>
+    </ul>
+</nav>
+{% endif %}
 {% else %}
-<div class="alert alert-info">当前没有符合条件的视频或课程。</div>
+<div class="empty-panel">
+    <div class="display-icon"><i class="bi bi-inboxes"></i></div>
+    <h4>当前没有符合条件的课程</h4>
+    <p class="text-muted">添加课程后，这里会成为作品演示的资源入口。</p>
+    <a href="{{ url_for('video.add') }}" class="btn btn-primary">添加视频</a>
+</div>
 {% endif %}
 {% endblock %}
 
 {% block extra_js %}
 <script>
 function deleteVideo(videoId) {
-    if (!confirm('确定要删除这个视频/课程吗？')) return;
+    if (!confirm('确定要删除这个视频或课程吗？')) return;
     fetch(`/video/${videoId}/delete`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' }
     })
-    .then((res) => res.json())
-    .then((data) => {
-        if (data.success) {
-            location.reload();
-        } else {
-            alert(data.message || '删除失败');
-        }
-    });
+        .then((res) => res.json())
+        .then((data) => {
+            if (data.success) {
+                location.reload();
+            } else {
+                alert(data.message || '删除失败');
+            }
+        });
 }
 </script>
 {% endblock %}

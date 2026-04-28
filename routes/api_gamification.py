@@ -2,7 +2,8 @@
 游戏化系统API路由 🎮
 提供签到、任务、钱包、排行榜等接口
 """
-from flask import Blueprint, request, jsonify, session
+from flask import Blueprint, request, jsonify
+from flask_login import current_user, login_required as flask_login_required
 from functools import wraps
 from services.gamification_service import GamificationService
 import MySQLdb.cursors
@@ -13,11 +14,13 @@ gamification_bp = Blueprint('gamification', __name__, url_prefix='/api/gamificat
 
 def login_required(f):
     """登录验证装饰器"""
+    wrapped = flask_login_required(f)
+
     @wraps(f)
     def decorated_function(*args, **kwargs):
-        if 'user_id' not in session:
+        if not current_user.is_authenticated:
             return jsonify({'error': '请先登录'}), 401
-        return f(*args, **kwargs)
+        return wrapped(*args, **kwargs)
     return decorated_function
 
 def get_db_connection():
@@ -50,7 +53,7 @@ def check_in():
         "is_milestone": true
     }
     """
-    user_id = session['user_id']
+    user_id = current_user.id
     
     try:
         conn = get_db_connection()
@@ -83,7 +86,7 @@ def get_check_in_status():
         "next_reward": {"exp": 40, "coins": 150}
     }
     """
-    user_id = session['user_id']
+    user_id = current_user.id
     
     try:
         conn = get_db_connection()
@@ -123,7 +126,7 @@ def get_tasks():
         ]
     }
     """
-    user_id = session['user_id']
+    user_id = current_user.id
     
     try:
         conn = get_db_connection()
@@ -152,7 +155,7 @@ def claim_task_reward(task_id):
         "reward_coins": 20
     }
     """
-    user_id = session['user_id']
+    user_id = current_user.id
     
     try:
         conn = get_db_connection()
@@ -184,7 +187,7 @@ def get_wallet():
         "total_spent_coins": 480
     }
     """
-    user_id = session['user_id']
+    user_id = current_user.id
     
     try:
         conn = get_db_connection()
@@ -222,7 +225,7 @@ def get_transactions():
         ]
     }
     """
-    user_id = session['user_id']
+    user_id = current_user.id
     limit = request.args.get('limit', 20, type=int)
     
     if limit > 100:

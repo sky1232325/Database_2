@@ -3,11 +3,17 @@
 {% block title %}手动添加课程 - {{ app_name }}{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center mt-3">
+<section class="page-hero">
+    <span class="eyebrow"><i class="bi bi-journal-plus"></i>手动课程</span>
+    <h1>录入没有视频链接的课程、教材或复习任务</h1>
+    <p>适合把教材阅读、线下课程、竞赛训练材料也纳入统一进度管理。</p>
+</section>
+
+<div class="row justify-content-center">
     <div class="col-lg-7">
-        <div class="card shadow-sm">
-            <div class="card-header bg-white">
-                <h4 class="mb-0"><i class="bi bi-journal-plus"></i> 手动添加课程</h4>
+        <div class="card">
+            <div class="card-header">
+                <h4 class="mb-0">课程信息</h4>
             </div>
             <div class="card-body">
                 <form method="post">
@@ -17,7 +23,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label">课程说明</label>
-                        <textarea class="form-control" name="description" rows="4" placeholder="可以填写教材、老师、章节范围、学习目标"></textarea>
+                        <textarea class="form-control" name="description" rows="4" placeholder="教材、章节范围、学习目标等"></textarea>
                     </div>
                     <div class="row">
                         <div class="col-md-6 mb-3">
@@ -30,12 +36,8 @@
                         </div>
                     </div>
                     <div class="d-flex gap-2">
-                        <button type="submit" class="btn btn-primary">
-                            <i class="bi bi-check2-circle"></i> 保存课程
-                        </button>
-                        <a href="{{ url_for('video.index') }}" class="btn btn-outline-secondary">
-                            返回列表
-                        </a>
+                        <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle"></i>保存课程</button>
+                        <a href="{{ url_for('video.index') }}" class="btn btn-outline-secondary">返回列表</a>
                     </div>
                 </form>
             </div>

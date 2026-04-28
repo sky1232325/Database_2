@@ -1,228 +1,587 @@
 {% extends "base.html" %}
 
-{% block title %}AI 助手 - {{ app_name }}{% endblock %}
+{% block title %}学习助手 - {{ app_name }}{% endblock %}
+{% block body_class %}ai-body{% endblock %}
+{% block page_main_class %}ai-page{% endblock %}
+{% block app_shell_class %}ai-app-shell{% endblock %}
+{% block page_footer %}{% endblock %}
 
 {% block extra_css %}
 <style>
-    .ai-page .chat-shell {
-        min-height: 72vh;
+    body.ai-body {
+        overflow: hidden;
     }
 
-    .ai-page .chat-area {
-        height: calc(72vh - 150px);
-        min-height: 420px;
-        overflow-y: auto;
-        background: linear-gradient(180deg, #f8fbff 0%, #ffffff 100%);
+    body.ai-body #backToTop,
+    body.ai-body #widgetDock {
+        display: none !important;
     }
 
-    .ai-page .mode-btn {
-        text-align: left;
-        border: 0;
-        border-left: 3px solid transparent;
-        background: transparent;
-        padding: 0.85rem 1rem;
-        width: 100%;
+    .page-main.ai-page {
+        height: calc(100vh - 90px);
+        min-height: calc(100vh - 90px);
+        padding: 10px 0 12px;
+        overflow: hidden;
     }
 
-    .ai-page .mode-btn.active {
-        background: #eef6ff;
-        border-left-color: #0d6efd;
+    .app-shell.ai-app-shell {
+        width: min(100%, calc(100% - 18px));
+        max-width: none;
+        height: 100%;
     }
 
-    .ai-page .message {
+    .ai-workspace {
+        display: grid;
+        grid-template-columns: 280px minmax(0, 1fr);
+        gap: 12px;
+        height: 100%;
+        min-height: 0;
+    }
+
+    .ai-sidebar,
+    .ai-main {
+        min-height: 0;
+        height: 100%;
+        overflow: hidden;
+        border-radius: 24px;
+    }
+
+    .ai-sidebar {
         display: flex;
-        margin-bottom: 0.9rem;
+        flex-direction: column;
+        padding: 12px;
+        background: rgba(255, 255, 255, 0.74);
+        border: 1px solid rgba(255, 255, 255, 0.92);
+        box-shadow: var(--brand-shadow);
+        backdrop-filter: blur(18px);
     }
 
-    .ai-page .message.user {
+    .sidebar-top {
+        display: grid;
+        gap: 10px;
+        flex: 0 0 auto;
+    }
+
+    .new-chat-btn {
+        width: 100%;
+        border: 0;
+        padding: 0.9rem 1rem;
+        border-radius: 16px;
+        color: #fff;
+        font-weight: 700;
+        background: linear-gradient(135deg, #183153 0%, #2f618d 100%);
+        box-shadow: 0 14px 28px rgba(24, 49, 83, 0.2);
+    }
+
+    .sidebar-section-title {
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: rgba(17, 35, 61, 0.58);
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        margin: 0 0 0.55rem;
+    }
+
+    .mode-list,
+    .history-list {
+        display: grid;
+        gap: 8px;
+    }
+
+    .sidebar-scroll {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        padding-right: 4px;
+        margin-top: 14px;
+    }
+
+    .mode-btn,
+    .history-item {
+        width: 100%;
+        border: 0;
+        text-align: left;
+        padding: 0.85rem 0.9rem;
+        border-radius: 16px;
+        background: rgba(238, 245, 255, 0.76);
+        transition: 0.18s ease;
+    }
+
+    .mode-btn:hover,
+    .mode-btn.active,
+    .history-item:hover {
+        background: rgba(24, 49, 83, 0.1);
+    }
+
+    .history-item {
+        display: block;
+        text-decoration: none;
+        color: inherit;
+    }
+
+    .history-item .history-question,
+    .history-item .history-answer {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        display: -webkit-box;
+        -webkit-line-clamp: 1;
+        -webkit-box-orient: vertical;
+    }
+
+    .ai-main {
+        display: flex;
+        flex-direction: column;
+        background: rgba(255, 255, 255, 0.82);
+        border: 1px solid rgba(255, 255, 255, 0.94);
+        box-shadow: var(--brand-shadow);
+        backdrop-filter: blur(20px);
+    }
+
+    .chat-header {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 18px;
+        border-bottom: 1px solid rgba(17, 35, 61, 0.08);
+        background: rgba(255, 255, 255, 0.86);
+    }
+
+    .chat-header h1 {
+        margin: 0;
+        font-size: 1.05rem;
+        font-family: "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", sans-serif;
+        font-weight: 700;
+    }
+
+    .chat-header .subtle {
+        color: rgba(17, 35, 61, 0.58);
+        font-size: 0.9rem;
+    }
+
+    .chat-header-controls {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    .model-select {
+        min-width: 220px;
+        border: 1px solid rgba(17, 35, 61, 0.08);
+        border-radius: 999px;
+        padding: 0.55rem 2.2rem 0.55rem 0.9rem;
+        background-color: rgba(255, 255, 255, 0.94);
+        color: var(--brand-ink);
+    }
+
+    .model-select {
+        display: none;
+    }
+
+    .chat-body {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        background:
+            radial-gradient(circle at top right, rgba(255, 207, 110, 0.14), transparent 28%),
+            linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(244, 248, 255, 0.92) 100%);
+    }
+
+    .chat-stream {
+        width: min(860px, 100%);
+        margin: 0 auto;
+        padding: 24px 18px 28px;
+    }
+
+    .welcome-screen {
+        min-height: calc(100vh - 320px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+    }
+
+    .welcome-panel {
+        width: min(760px, 100%);
+    }
+
+    .welcome-title {
+        font-size: clamp(1.8rem, 2.6vw, 2.8rem);
+        line-height: 1.18;
+        margin-bottom: 0.75rem;
+    }
+
+    .message-row {
+        display: flex;
+        margin-bottom: 1.2rem;
+    }
+
+    .message-row.user {
         justify-content: flex-end;
     }
 
-    .ai-page .bubble {
-        max-width: 78%;
-        padding: 0.85rem 1rem;
-        border-radius: 16px;
-        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+    .message-bubble {
+        max-width: min(88%, 780px);
+        padding: 1rem 1.05rem;
+        border-radius: 18px;
+        line-height: 1.75;
         white-space: pre-wrap;
         word-break: break-word;
+        overflow-wrap: anywhere;
     }
 
-    .ai-page .message.user .bubble {
-        background: linear-gradient(135deg, #0d6efd 0%, #3056d3 100%);
+    .message-row.user .message-bubble {
         color: #fff;
-        border-bottom-right-radius: 6px;
+        background: linear-gradient(135deg, #183153 0%, #2f618d 100%);
+        border-bottom-right-radius: 8px;
+        box-shadow: 0 16px 32px rgba(24, 49, 83, 0.18);
     }
 
-    .ai-page .message.assistant .bubble,
-    .ai-page .message.system .bubble,
-    .ai-page .message.error .bubble {
-        background: #fff;
-        border: 1px solid #e9eef5;
-        border-bottom-left-radius: 6px;
+    .message-row.assistant .message-bubble,
+    .message-row.system .message-bubble,
+    .message-row.error .message-bubble {
+        width: min(100%, 780px);
+        background: rgba(255, 255, 255, 0.94);
+        border: 1px solid rgba(17, 35, 61, 0.08);
+        border-bottom-left-radius: 8px;
+        box-shadow: 0 14px 30px rgba(17, 35, 61, 0.06);
     }
 
-    .ai-page .message.error .bubble {
-        border-color: #f1b0b7;
-        background: #fff6f7;
+    .message-row.error .message-bubble {
+        background: #fff5f5;
+        border-color: rgba(220, 53, 69, 0.18);
     }
 
-    .ai-page .message-body pre {
+    .message-bubble > :first-child {
+        margin-top: 0;
+    }
+
+    .message-bubble > :last-child {
+        margin-bottom: 0;
+    }
+
+    .message-bubble p,
+    .message-bubble ul,
+    .message-bubble ol,
+    .message-bubble pre,
+    .message-bubble blockquote,
+    .message-bubble table {
+        margin-bottom: 0.9rem;
+    }
+
+    .message-bubble ul,
+    .message-bubble ol {
+        padding-left: 1.3rem;
+    }
+
+    .message-bubble blockquote {
+        margin-left: 0;
+        padding: 0.75rem 0.9rem;
+        border-left: 4px solid rgba(24, 49, 83, 0.2);
+        background: rgba(238, 245, 255, 0.7);
+        border-radius: 12px;
+    }
+
+    .message-bubble pre {
+        overflow-x: auto;
+        padding: 0.9rem 1rem;
+        border-radius: 14px;
         background: #0f172a;
         color: #e2e8f0;
-        padding: 0.9rem;
-        border-radius: 12px;
-        overflow-x: auto;
+        line-height: 1.6;
     }
 
-    .ai-page .message-body code {
-        background: #f1f5f9;
-        color: #c7254e;
-        padding: 0.1rem 0.35rem;
-        border-radius: 6px;
+    .message-bubble code {
+        font-family: "Cascadia Code", "Consolas", monospace;
+        font-size: 0.92em;
     }
 
-    .ai-page .quick-chip {
-        border: 1px solid #dbe5f0;
-        background: #fff;
+    .message-bubble :not(pre) > code {
+        padding: 0.12rem 0.4rem;
+        border-radius: 8px;
+        background: rgba(17, 35, 61, 0.08);
+        color: #c2410c;
+    }
+
+    .message-bubble table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.95rem;
+    }
+
+    .message-bubble th,
+    .message-bubble td {
+        padding: 0.65rem 0.75rem;
+        border: 1px solid rgba(17, 35, 61, 0.08);
+        vertical-align: top;
+    }
+
+    .message-bubble th {
+        background: rgba(238, 245, 255, 0.9);
+    }
+
+    .message-bubble img {
+        max-width: 100%;
+        border-radius: 14px;
+    }
+
+    .composer-shell {
+        flex: 0 0 auto;
+        border-top: 1px solid rgba(17, 35, 61, 0.08);
+        background: rgba(255, 255, 255, 0.9);
+        padding: 14px 18px 18px;
+    }
+
+    .composer-wrap {
+        width: min(860px, 100%);
+        margin: 0 auto;
+    }
+
+    .attachment-bar {
+        display: none;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 10px;
+    }
+
+    .attachment-bar.has-files {
+        display: flex;
+    }
+
+    .attachment-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        max-width: 100%;
+        padding: 0.45rem 0.7rem;
         border-radius: 999px;
-        padding: 0.4rem 0.8rem;
-        cursor: pointer;
+        background: rgba(238, 245, 255, 0.92);
+        border: 1px solid rgba(17, 35, 61, 0.08);
     }
 
-    .ai-page textarea.form-control {
-        min-height: 84px;
-        resize: vertical;
+    .attachment-pill span {
+        max-width: 220px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .attachment-remove {
+        border: 0;
+        padding: 0;
+        background: transparent;
+        color: #d45555;
+        font-size: 0.95rem;
+        line-height: 1;
+    }
+
+    .composer-card {
+        border-radius: 24px;
+        border: 1px solid rgba(17, 35, 61, 0.08);
+        background: rgba(255, 255, 255, 0.98);
+        box-shadow: 0 18px 36px rgba(17, 35, 61, 0.08);
+        overflow: hidden;
+    }
+
+    .composer-input {
+        width: 100%;
+        min-height: 60px;
+        max-height: 220px;
+        border: 0;
+        resize: none;
+        outline: none;
+        padding: 1rem 1rem 0.6rem;
+        background: transparent;
+    }
+
+    .composer-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 0.8rem 1rem 1rem;
+    }
+
+    .composer-left,
+    .composer-right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    .attach-btn,
+    .ghost-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border: 1px solid rgba(17, 35, 61, 0.08);
+        border-radius: 999px;
+        padding: 0.55rem 0.85rem;
+        background: rgba(255, 255, 255, 0.9);
+        color: var(--brand-ink);
+    }
+
+    .send-btn {
+        min-width: 96px;
+    }
+
+    .chat-status {
+        font-size: 0.88rem;
+        color: rgba(17, 35, 61, 0.56);
+    }
+
+    @media (max-width: 960px) {
+        body.ai-body {
+            overflow: auto;
+        }
+
+        body.ai-body #widgetDock {
+            display: flex !important;
+        }
+
+        .page-main.ai-page {
+            height: auto;
+            min-height: calc(100vh - 90px);
+            overflow: visible;
+        }
+
+        .app-shell.ai-app-shell {
+            width: min(100%, calc(100% - 12px));
+            height: auto;
+        }
+
+        .ai-workspace {
+            grid-template-columns: 1fr;
+            height: auto;
+        }
+
+        .ai-sidebar,
+        .ai-main {
+            height: auto;
+        }
+
+        .sidebar-scroll {
+            max-height: 260px;
+        }
+
+        .chat-body {
+            min-height: 58vh;
+        }
     }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="ai-page">
-    <div class="row g-3">
-        <div class="col-lg-3">
-            <div class="card shadow-sm h-100">
-                <div class="card-header bg-white d-flex justify-content-between align-items-center">
-                    <h5 class="mb-0"><i class="bi bi-clock-history"></i> 聊天记录</h5>
-                    <a href="{{ url_for('ai.history') }}" class="btn btn-sm btn-outline-primary">全部</a>
-                </div>
-                <div class="card-body">
-                    {% if conversations %}
-                    <div class="list-group list-group-flush">
-                        {% for conv in conversations[:10] %}
-                        <div class="list-group-item px-0">
-                            <small class="text-muted d-block mb-1">{{ conv.created_at.strftime('%m-%d %H:%M') }}</small>
-                            <div class="small text-truncate">{{ conv.question }}</div>
-                        </div>
-                        {% endfor %}
-                    </div>
-                    {% else %}
-                    <p class="text-muted mb-0">暂无对话记录。</p>
-                    {% endif %}
+<div class="ai-workspace">
+    <aside class="ai-sidebar">
+        <div class="sidebar-top">
+            <button class="new-chat-btn" id="newChatBtn" type="button">+ 新对话</button>
+
+            <div>
+                <div class="sidebar-section-title">模式</div>
+                <div class="mode-list">
+                    <button class="mode-btn active" data-function="ask" data-name="学习问答" type="button">学习问答</button>
+                    <button class="mode-btn" data-function="summarize" data-name="文档总结" type="button">文档总结</button>
+                    <button class="mode-btn" data-function="keywords" data-name="关键词提取" type="button">关键词提取</button>
+                    <button class="mode-btn" data-function="quiz" data-name="生成测验" type="button">生成测验</button>
+                    <button class="mode-btn" data-function="explain" data-name="概念解释" type="button">概念解释</button>
+                    <button class="mode-btn" data-function="plan" data-name="学习规划" type="button">学习规划</button>
                 </div>
             </div>
         </div>
 
-        <div class="col-lg-6">
-            <div class="card shadow-sm chat-shell">
-                <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
-                    <div>
-                        <h4 class="mb-1"><i class="bi bi-robot"></i> AI 学习助手</h4>
-                        <small class="text-muted" id="currentModeLabel">当前模式：智能问答</small>
+        <div class="sidebar-scroll">
+            <div class="sidebar-section-title">最近会话</div>
+            <div class="history-list">
+                {% for conv in conversations %}
+                <a class="history-item" href="{{ url_for('ai.history') }}">
+                    <small class="text-muted d-block">{{ conv.created_at.strftime('%m-%d %H:%M') }}</small>
+                    <div class="history-question fw-semibold mt-1">{{ conv.question or '未命名会话' }}</div>
+                    <div class="history-answer small text-muted mt-1">{{ conv.answer or '' }}</div>
+                </a>
+                {% else %}
+                <div class="history-item text-muted">还没有会话记录，先开始一轮对话。</div>
+                {% endfor %}
+            </div>
+        </div>
+    </aside>
+
+    <section class="ai-main">
+        <div class="chat-header">
+            <div>
+                <h1>学习助手</h1>
+                <div class="subtle" id="currentModeLabel">当前模式：学习问答</div>
+            </div>
+            <div class="chat-header-controls">
+                <select class="form-select model-select" id="modelSelect" aria-label="选择模型">
+                    {% for item in model_options %}
+                    <option value="{{ item.key }}" {% if item.key == default_model %}selected{% endif %}>{{ item.key }}</option>
+                    {% endfor %}
+                </select>
+                <button class="ghost-btn" id="clearChat" type="button">清空当前记录</button>
+            </div>
+        </div>
+
+        <div class="chat-body" id="chatArea">
+            <div class="chat-stream" id="chatStream">
+                <div class="welcome-screen" id="welcomeMessage">
+                    <div class="welcome-panel">
+                        <h2 class="display-font welcome-title">学习助手</h2>
                     </div>
-                    <div class="d-flex gap-2 align-items-center">
-                        <select id="modelSelect" class="form-select form-select-sm" style="width: 220px;">
-                            <option value="DeepSeek-V4-Flash" selected>DeepSeek-V4-Flash</option>
-                        </select>
-                        <button class="btn btn-outline-secondary btn-sm" id="clearChat">
-                            <i class="bi bi-trash"></i>
-                        </button>
-                    </div>
-                </div>
-                <div class="card-body chat-area" id="chatArea">
-                    <div class="text-center text-muted py-5" id="welcomeMessage">
-                        <i class="bi bi-stars display-4 text-primary"></i>
-                        <h5 class="mt-3">可以直接提问，也可以切到 Agent 模式执行动作</h5>
-                        <p class="mb-3">Agent 支持添加课程、更新课程页数进度、生成学习计划。</p>
-                        <div class="d-flex flex-wrap justify-content-center gap-2">
-                            <span class="quick-chip" data-msg="帮我制定一个 30 天的数据库复习计划">30 天复习计划</span>
-                            <span class="quick-chip" data-msg="添加课程：计算机网络，总页数 180 页，当前完成 25 页">添加课程</span>
-                            <span class="quick-chip" data-msg="把《计算机网络》更新到 52/180 页">更新课程页数</span>
-                            <span class="quick-chip" data-msg="解释一下事务隔离级别">解释概念</span>
-                        </div>
-                    </div>
-                </div>
-                <div class="card-footer bg-white">
-                    <form id="chatForm">
-                        <textarea id="questionInput" class="form-control mb-2" placeholder="输入问题，Agent 模式下也可以直接说“添加课程……”“更新进度……”“规划学习进度……”"></textarea>
-                        <div class="d-flex justify-content-between align-items-center">
-                            <small class="text-muted">支持多行输入，`Ctrl+Enter` 发送</small>
-                            <button class="btn btn-primary" id="sendBtn" type="submit">
-                                <i class="bi bi-send-fill"></i> 发送
-                            </button>
-                        </div>
-                    </form>
                 </div>
             </div>
         </div>
 
-        <div class="col-lg-3">
-            <div class="card shadow-sm mb-3">
-                <div class="card-header bg-white">
-                    <h5 class="mb-0"><i class="bi bi-grid"></i> 快捷功能</h5>
-                </div>
-                <div class="list-group list-group-flush">
-                    <button class="mode-btn active" data-function="ask" data-name="智能问答">智能问答</button>
-                    <button class="mode-btn" data-function="summarize" data-name="内容总结">内容总结</button>
-                    <button class="mode-btn" data-function="keywords" data-name="关键词提取">关键词提取</button>
-                    <button class="mode-btn" data-function="quiz" data-name="生成测验">生成测验</button>
-                    <button class="mode-btn" data-function="explain" data-name="概念解释">概念解释</button>
-                    <button class="mode-btn" data-function="plan" data-name="学习计划">学习计划</button>
-                    <button class="mode-btn" data-function="translate" data-name="文本翻译">文本翻译</button>
-                    <button class="mode-btn" data-function="code" data-name="代码助手">代码助手</button>
-                    <button class="mode-btn" data-function="agent" data-name="Agent 模式">Agent 模式</button>
-                </div>
-            </div>
+        <div class="composer-shell">
+            <div class="composer-wrap">
+                <form id="chatForm" data-skip-auto-submit-state="true">
+                    <div class="attachment-bar" id="attachmentBar"></div>
 
-            <div class="card shadow-sm mb-3">
-                <div class="card-header bg-white">
-                    <h5 class="mb-0"><i class="bi bi-journal-check"></i> 最近课程进度</h5>
-                </div>
-                <div class="card-body">
-                    {% if courses %}
-                        {% for course in courses %}
-                        {% set total = course.course_total_pages or 0 %}
-                        {% set completed = course.course_completed_pages or 0 %}
-                        {% set percent = ((completed / total) * 100) if total else 0 %}
-                        <div class="mb-3">
-                            <div class="d-flex justify-content-between">
-                                <strong class="text-truncate me-2">{{ course.title }}</strong>
-                                <small class="text-muted">{{ completed }}/{{ total if total else '-' }}</small>
+                    <div class="composer-card">
+                        <textarea id="questionInput" class="composer-input" placeholder="输入需要整理或解答的问题" rows="1"></textarea>
+
+                        <div class="composer-actions">
+                            <div class="composer-left">
+                                <label class="attach-btn mb-0" for="attachmentInput">添加文件</label>
+                                <input id="attachmentInput" type="file" class="d-none" multiple accept=".txt,.md,.py,.json,.csv,.sql,.js,.ts,.html,.css,.java,.cpp,.c,image/*">
+                                <span class="chat-status" id="chatStatus">就绪</span>
                             </div>
-                            <div class="progress mt-1" style="height: 8px;">
-                                <div class="progress-bar" style="width: {{ percent }}%"></div>
+
+                            <div class="composer-right">
+                                <button class="btn btn-brand rounded-pill send-btn" id="sendBtn" type="submit">发送</button>
                             </div>
                         </div>
-                        {% endfor %}
-                    {% else %}
-                    <p class="text-muted mb-0">还没有课程，Agent 模式可以直接帮你添加。</p>
-                    {% endif %}
-                </div>
+                    </div>
+                </form>
             </div>
-
         </div>
-    </div>
+    </section>
 </div>
 {% endblock %}
 
 {% block extra_js %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/4.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
 <script>
 (() => {
-    let currentMode = 'ask';
     const chatArea = document.getElementById('chatArea');
+    const chatStream = document.getElementById('chatStream');
     const questionInput = document.getElementById('questionInput');
     const sendBtn = document.getElementById('sendBtn');
     const currentModeLabel = document.getElementById('currentModeLabel');
+    const modelSelect = document.getElementById('modelSelect');
+    const attachmentBar = document.getElementById('attachmentBar');
+    const attachmentInput = document.getElementById('attachmentInput');
+    const chatStatus = document.getElementById('chatStatus');
+
+    let currentMode = 'ask';
+    let selectedModel = modelSelect?.value || '{{ default_model }}';
+    let attachments = [];
+    let sending = false;
+    const defaultVisionModel = '{{ default_vision_model }}';
 
     const endpoints = {
         ask: '{{ url_for("ai.ask") }}',
@@ -242,23 +601,28 @@
             btn.classList.add('active');
             currentMode = btn.dataset.function;
             currentModeLabel.textContent = `当前模式：${btn.dataset.name}`;
-            if (currentMode === 'agent') {
-                document.getElementById('modelSelect').value = 'DeepSeek-V4-Flash';
-            }
             appendMessage('system', `已切换到 ${btn.dataset.name}`);
         });
     });
 
-    document.querySelectorAll('.quick-chip').forEach((chip) => {
-        chip.addEventListener('click', () => {
-            questionInput.value = chip.dataset.msg || '';
-            questionInput.focus();
-        });
+    document.getElementById('newChatBtn').addEventListener('click', resetChat);
+    document.getElementById('clearChat').addEventListener('click', resetChat);
+    modelSelect?.addEventListener('change', () => {
+        selectedModel = modelSelect.value;
+        chatStatus.textContent = `已切换模型：${selectedModel}`;
     });
 
-    document.getElementById('clearChat').addEventListener('click', () => {
-        chatArea.innerHTML = '';
-        appendMessage('system', '对话已清空');
+    attachmentInput.addEventListener('change', async (event) => {
+        const files = Array.from(event.target.files || []);
+        if (!files.length) return;
+
+        chatStatus.textContent = '正在处理附件...';
+        for (const file of files) {
+            attachments.push(await extractAttachment(file));
+        }
+        renderAttachments();
+        attachmentInput.value = '';
+        chatStatus.textContent = '附件已更新';
     });
 
     document.getElementById('chatForm').addEventListener('submit', async (event) => {
@@ -267,80 +631,151 @@
     });
 
     questionInput.addEventListener('keydown', async (event) => {
-        if (event.key === 'Enter' && event.ctrlKey) {
+        if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
             event.preventDefault();
             await sendMessage();
         }
     });
 
+    questionInput.addEventListener('input', syncComposerHeight);
+
+    function resetChat() {
+        chatStream.innerHTML = `
+            <div class="welcome-screen" id="welcomeMessage">
+                <div class="welcome-panel">
+                    <h2 class="display-font welcome-title">学习助手</h2>
+                </div>
+            </div>
+        `;
+        attachments = [];
+        renderAttachments();
+        chatStatus.textContent = '已清空';
+        questionInput.focus();
+    }
+
+    function renderAttachments() {
+        if (!attachments.length) {
+            attachmentBar.className = 'attachment-bar';
+            attachmentBar.innerHTML = '';
+            return;
+        }
+
+        attachmentBar.className = 'attachment-bar has-files';
+        attachmentBar.innerHTML = attachments.map((item) => `
+            <div class="attachment-pill">
+                <span title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</span>
+                <button class="attachment-remove" type="button" data-remove="${item.id}">×</button>
+            </div>
+        `).join('');
+
+        attachmentBar.querySelectorAll('[data-remove]').forEach((button) => {
+            button.addEventListener('click', () => {
+                attachments = attachments.filter((item) => item.id !== button.dataset.remove);
+                renderAttachments();
+            });
+        });
+    }
+
+    function renderRichText(text) {
+        const source = text == null ? '' : String(text);
+        if (!window.marked) {
+            return escapeHtml(source).replace(/\n/g, '<br>');
+        }
+
+        window.marked.setOptions({
+            gfm: true,
+            breaks: true
+        });
+
+        const html = window.marked.parse(source);
+        if (window.DOMPurify) {
+            return window.DOMPurify.sanitize(html);
+        }
+        return html;
+    }
+
+    function isNearBottom() {
+        return chatArea.scrollHeight - chatArea.scrollTop - chatArea.clientHeight < 120;
+    }
+
+    function scrollChatToBottom(force = false) {
+        if (!force && !isNearBottom()) return;
+        window.requestAnimationFrame(() => {
+            chatArea.scrollTop = chatArea.scrollHeight;
+        });
+    }
+
+    function syncComposerHeight() {
+        questionInput.style.height = '60px';
+        questionInput.style.height = `${Math.min(questionInput.scrollHeight, 220)}px`;
+    }
+
     function appendMessage(type, content) {
-        const welcome = document.getElementById('welcomeMessage');
-        if (welcome) welcome.remove();
+        document.getElementById('welcomeMessage')?.remove();
 
-        const wrapper = document.createElement('div');
-        wrapper.className = `message ${type}`;
-
-        const bubble = document.createElement('div');
-        bubble.className = 'bubble';
-
-        const body = document.createElement('div');
-        body.className = 'message-body';
-        body.innerHTML = type === 'user' ? escapeHtml(content).replace(/\n/g, '<br>') : marked.parse(content);
-
-        bubble.appendChild(body);
-        wrapper.appendChild(bubble);
-        chatArea.appendChild(wrapper);
-        chatArea.scrollTop = chatArea.scrollHeight;
-    }
-
-    function createStreamingMessage() {
-        const welcome = document.getElementById('welcomeMessage');
-        if (welcome) welcome.remove();
-
-        const wrapper = document.createElement('div');
-        wrapper.className = 'message assistant';
+        const row = document.createElement('div');
+        row.className = `message-row ${type}`;
 
         const bubble = document.createElement('div');
-        bubble.className = 'bubble';
+        bubble.className = 'message-bubble';
+        bubble.innerHTML = type === 'user'
+            ? escapeHtml(content || '').replace(/\n/g, '<br>')
+            : renderRichText(content || '');
 
-        const body = document.createElement('div');
-        body.className = 'message-body';
-        body.innerHTML = '<div class="text-muted small">AI 正在思考...</div>';
-
-        bubble.appendChild(body);
-        wrapper.appendChild(bubble);
-        chatArea.appendChild(wrapper);
-        chatArea.scrollTop = chatArea.scrollHeight;
-
-        return {
-            update(content) {
-                body.innerHTML = marked.parse(content || '');
-                chatArea.scrollTop = chatArea.scrollHeight;
-            }
-        };
+        row.appendChild(bubble);
+        chatStream.appendChild(row);
+        scrollChatToBottom(true);
+        return bubble;
     }
 
-    function buildPayload(text) {
-        const model = document.getElementById('modelSelect').value;
+    function buildAttachmentContext() {
+        return attachments
+            .filter((item) => item.status === 'ready')
+            .map((item) => item.content
+                ? `【附件 ${item.name}】\n${item.content.slice(0, 5000)}`
+                : `【附件 ${item.name}】\n${item.summary || '已附加'}`)
+            .join('\n\n');
+    }
+
+    function buildPayload(text, attachmentContext) {
+        const imageAttachments = attachments
+            .filter((item) => item.type === 'image' && item.data_url)
+            .map((item) => ({
+                type: 'image',
+                name: item.name,
+                data_url: item.data_url
+            }));
+        const resolvedModel = imageAttachments.length
+            ? (selectedModel || defaultVisionModel)
+            : selectedModel;
+
         switch (currentMode) {
             case 'summarize':
-                return { endpoint: endpoints.summarize, payload: { content: text, model } };
+                return { endpoint: endpoints.summarize, payload: { content: `${text}\n\n${attachmentContext}`.trim(), model: resolvedModel } };
             case 'keywords':
-                return { endpoint: endpoints.keywords, payload: { content: text, model } };
+                return { endpoint: endpoints.keywords, payload: { content: `${text}\n\n${attachmentContext}`.trim(), model: resolvedModel } };
             case 'quiz':
-                return { endpoint: endpoints.quiz, payload: { content: text, count: 5, model } };
+                return { endpoint: endpoints.quiz, payload: { content: `${text}\n\n${attachmentContext}`.trim(), count: 5, model: resolvedModel } };
             case 'explain':
-                return { endpoint: endpoints.explain, payload: { concept: text, model } };
+                return { endpoint: endpoints.explain, payload: { concept: `${text}\n\n${attachmentContext}`.trim(), model: resolvedModel } };
             case 'plan':
-                return { endpoint: endpoints.plan, payload: { content: text, model } };
+                return { endpoint: endpoints.plan, payload: { content: `${text}\n\n${attachmentContext}`.trim(), duration_days: 30, model: resolvedModel } };
             case 'translate':
-                return { endpoint: endpoints.translate, payload: { text, target_lang: 'zh', source_lang: 'auto', model } };
+                return { endpoint: endpoints.translate, payload: { text: `${text}\n\n${attachmentContext}`.trim(), target_lang: 'zh', source_lang: 'auto', model: resolvedModel } };
             case 'code':
-                return { endpoint: endpoints.code, payload: { code: text, language: 'python', model } };
+                return { endpoint: endpoints.code, payload: { code: `${attachmentContext}\n\n${text}`.trim(), language: 'python', model: resolvedModel } };
             case 'agent':
-                return { endpoint: endpoints.agent, payload: { message: text, model } };
+                return { endpoint: endpoints.agent, payload: { message: `${text}\n\n${attachmentContext}`.trim(), model: resolvedModel } };
             default:
-                return { endpoint: endpoints.ask, payload: { question: text, model } };
+                return {
+                    endpoint: endpoints.ask,
+                    payload: {
+                        question: text,
+                        context: attachmentContext,
+                        attachments: imageAttachments,
+                        model: resolvedModel
+                    }
+                };
         }
     }
 
@@ -358,21 +793,25 @@
 
     async function sendMessage() {
         const text = questionInput.value.trim();
-        if (!text) return;
+        if (!text || sending) return;
 
+        const attachmentContext = buildAttachmentContext();
         appendMessage('user', text);
         questionInput.value = '';
+        syncComposerHeight();
+        sending = true;
         sendBtn.disabled = true;
-        sendBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> 处理中';
+        chatStatus.textContent = '正在整理...';
 
-        const { endpoint, payload } = buildPayload(text);
+        const { endpoint, payload } = buildPayload(text, attachmentContext);
+        const assistantBubble = appendMessage('assistant', '正在整理...');
+
         try {
-            if (currentMode === 'ask') {
-                const streamMessage = createStreamingMessage();
+            if (currentMode === 'ask' && !attachmentContext) {
                 const params = new URLSearchParams({
                     question: text,
-                    model: document.getElementById('modelSelect').value,
-                    stream: 'true'
+                    stream: 'true',
+                    model: selectedModel
                 });
                 const source = new EventSource(`${endpoint}?${params.toString()}`);
                 let fullContent = '';
@@ -387,47 +826,80 @@
                         }
                         if (data.content) {
                             fullContent += data.content;
-                            streamMessage.update(fullContent);
+                            assistantBubble.innerHTML = renderRichText(fullContent);
+                            scrollChatToBottom(true);
                         }
                         if (data.done) {
                             source.close();
                             if (!fullContent) {
-                                streamMessage.update('AI 没有返回内容');
+                                assistantBubble.innerHTML = '暂时没有返回内容';
                             }
                             resolve();
                         }
                     };
-
                     source.onerror = () => {
                         source.close();
                         reject(new Error('流式连接中断'));
                     };
                 });
-                return;
+            } else {
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await response.json();
+                if (!response.ok || !data.success) {
+                    throw new Error(data.message || data.error || '请求失败');
+                }
+                assistantBubble.innerHTML = renderRichText(extractAnswer(data));
             }
-
-            const response = await fetch(endpoint, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-            const data = await response.json();
-            if (!response.ok || !data.success) {
-                appendMessage('error', data.message || '请求失败');
-                return;
-            }
-            appendMessage('assistant', extractAnswer(data));
+            chatStatus.textContent = '已完成';
         } catch (error) {
-            appendMessage('error', `请求失败：${error.message}`);
+            assistantBubble.parentElement.className = 'message-row error';
+            assistantBubble.innerHTML = renderRichText(error.message || '请求失败');
+            chatStatus.textContent = '请求失败';
         } finally {
+            sending = false;
             sendBtn.disabled = false;
-            sendBtn.innerHTML = '<i class="bi bi-send-fill"></i> 发送';
+            scrollChatToBottom(true);
         }
+    }
+
+    async function extractAttachment(file) {
+        const record = {
+            id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+            name: file.name,
+            status: 'ready',
+            content: '',
+            summary: ''
+        };
+
+        if (file.type.startsWith('text/') || /\.(txt|md|py|json|csv|sql|js|ts|html|css|java|cpp|c)$/i.test(file.name)) {
+            record.content = await file.text();
+            record.summary = `已提取 ${Math.min(record.content.length, 5000)} 个字符`;
+            return record;
+        }
+
+        if (file.type.startsWith('image/')) {
+            record.type = 'image';
+            record.data_url = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = () => reject(new Error('图片读取失败'));
+                reader.readAsDataURL(file);
+            });
+            record.summary = '图片已附加，将发送给多模态模型';
+            return record;
+        }
+
+        record.summary = '当前文件类型暂不自动提取内容';
+        return record;
     }
 
     function formatQuiz(quiz) {
         return quiz.map((item, index) => {
-            let text = `### 第 ${index + 1} 题\n${item.question}\n`;
+            let text = `第 ${index + 1} 题\n${item.question}\n`;
             if (Array.isArray(item.options)) {
                 item.options.forEach((option, optionIndex) => {
                     text += `\n${String.fromCharCode(65 + optionIndex)}. ${option}`;
@@ -437,14 +909,16 @@
                 text += `\n\n解析：${item.explanation}`;
             }
             return text;
-        }).join('\n\n---\n\n');
+        }).join('\n\n----------------\n\n');
     }
 
     function escapeHtml(text) {
         const div = document.createElement('div');
-        div.textContent = text;
+        div.textContent = text == null ? '' : String(text);
         return div.innerHTML;
     }
+
+    syncComposerHeight();
 })();
 </script>
 {% endblock %}

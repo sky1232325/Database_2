@@ -92,7 +92,7 @@ from routes.api_auth import api_auth_bp  # API认证路由
 from routes.api_video import api_video_bp  # API视频路由
 from routes.api_stats import api_stats_bp  # API统计路由
 from routes.api_note import api_note_bp  # API笔记路由
-from routes.api_ai import api_ai_bp  # API AI助手路由
+from routes.api_ai import api_ai_bp  # API assistant routes
 from routes.api_community import api_community_bp  # API社区路由
 # 新增功能模块
 from routes.api_pomodoro import pomodoro_bp  # 番茄钟功能
@@ -157,7 +157,7 @@ def test_study_tracking():
 
 @app.route('/test-note-ai')
 def test_note_ai():
-    """笔记AI功能测试页面"""
+    """笔记辅助功能测试页面"""
     return render_template('test_note_ai.html')
 
 @app.route('/dashboard')
@@ -253,6 +253,284 @@ def dashboard():
                          recent_notes=recent_notes,
                          active_plans=active_plans,
                          week_study_time=week_study_time)
+
+
+def dashboard_v2():
+    """比赛展示版用户首页。"""
+    from datetime import datetime, timedelta
+    from services.study_tracker import get_study_tracker
+
+    db = get_db()
+    cursor = db.cursor()
+
+    cursor.execute(
+        "SELECT COUNT(*) AS count FROM videos WHERE user_id = %s AND status = 'active'",
+        (current_user.id,)
+    )
+    video_count = cursor.fetchone()['count']
+
+    cursor.execute("SELECT COUNT(*) AS count FROM notes WHERE user_id = %s", (current_user.id,))
+    note_count = cursor.fetchone()['count']
+
+    cursor.execute(
+        "SELECT COUNT(*) AS count FROM study_plans WHERE user_id = %s AND status = 'active'",
+        (current_user.id,)
+    )
+    plan_count = cursor.fetchone()['count']
+
+    cursor.execute("""
+        SELECT id, title, description, url, platform, thumbnail, duration, created_at
+        FROM videos
+        WHERE user_id = %s AND status = 'active'
+        ORDER BY created_at DESC
+        LIMIT 6
+    """, (current_user.id,))
+    recent_videos = cursor.fetchall()
+
+    cursor.execute("""
+        SELECT id, title, updated_at
+        FROM notes
+        WHERE user_id = %s
+        ORDER BY updated_at DESC
+        LIMIT 5
+    """, (current_user.id,))
+    recent_notes = cursor.fetchall()
+
+    cursor.execute("""
+        SELECT *
+        FROM study_plans
+        WHERE user_id = %s AND status = 'active'
+        ORDER BY end_date ASC
+        LIMIT 6
+    """, (current_user.id,))
+    active_plans = cursor.fetchall()
+
+    for plan in active_plans:
+        cursor.execute("""
+            SELECT COALESCE(SUM(duration), 0) AS total_minutes
+            FROM study_records
+            WHERE user_id = %s AND plan_id = %s
+        """, (current_user.id, plan['id']))
+        result = cursor.fetchone()
+        completed_minutes = result['total_minutes']
+        plan['completed_hours'] = round(completed_minutes / 60, 1)
+        if plan['target_hours'] > 0:
+            plan['progress'] = min(100, round((plan['completed_hours'] / plan['target_hours']) * 100, 1))
+        else:
+            plan['progress'] = 0
+
+    active_plans = PomodoroService.hydrate_plans(db, current_user.id, active_plans)
+
+    cursor.execute("""
+        SELECT COALESCE(SUM(duration), 0) AS total
+        FROM study_records
+        WHERE user_id = %s
+          AND study_date >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)
+    """, (current_user.id,))
+    week_study_time = cursor.fetchone()['total']
+
+    cursor.execute("""
+        SELECT COALESCE(SUM(duration), 0) AS total
+        FROM study_records
+        WHERE user_id = %s AND study_date = CURDATE()
+    """, (current_user.id,))
+    today_study_minutes = cursor.fetchone()['total']
+
+    cursor.execute("""
+        SELECT COALESCE(SUM(duration), 0) AS total
+        FROM study_records
+        WHERE user_id = %s
+          AND study_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
+    """, (current_user.id,))
+    month_study_minutes = cursor.fetchone()['total']
+
+    cursor.execute("SELECT level, exp FROM users WHERE id = %s", (current_user.id,))
+    user_profile = cursor.fetchone() or {'level': 1, 'exp': 0}
+
+    cursor.execute("""
+        SELECT COUNT(*) AS count
+        FROM ai_conversations
+        WHERE user_id = %s
+    """, (current_user.id,))
+    ai_conversation_count = cursor.fetchone()['count']
+
+    cursor.execute("""
+        SELECT COUNT(*) AS count
+        FROM wrong_book_entries
+        WHERE user_id = %s AND status = 'active'
+    """, (current_user.id,))
+    wrong_book_count = cursor.fetchone()['count']
+
+    cursor.execute("""
+        SELECT COUNT(*) AS count
+        FROM wrong_book_entries
+        WHERE user_id = %s
+          AND status = 'active'
+          AND next_review_date IS NOT NULL
+          AND next_review_date <= CURDATE()
+    """, (current_user.id,))
+    wrong_book_due_count = cursor.fetchone()['count']
+
+    cursor.execute("""
+        SELECT study_date, COALESCE(SUM(duration), 0) AS total_duration
+        FROM study_records
+        WHERE user_id = %s
+          AND study_date >= DATE_SUB(CURDATE(), INTERVAL 14 DAY)
+        GROUP BY study_date
+        ORDER BY study_date ASC
+    """, (current_user.id,))
+    trend_rows = cursor.fetchall()
+    trend_map = {row['study_date']: int(row['total_duration'] or 0) for row in trend_rows}
+    growth_labels = []
+    growth_data = []
+    for i in range(14):
+        current_day = datetime.now().date() - timedelta(days=13 - i)
+        growth_labels.append(current_day.strftime('%m-%d'))
+        growth_data.append(trend_map.get(current_day, 0))
+
+    cursor.execute("""
+        SELECT platform, COUNT(*) AS count
+        FROM videos
+        WHERE user_id = %s AND status = 'active'
+        GROUP BY platform
+        ORDER BY count DESC
+        LIMIT 6
+    """, (current_user.id,))
+    platform_rows = cursor.fetchall()
+    platform_labels = [row['platform'] or '未分类' for row in platform_rows]
+    platform_data = [int(row['count'] or 0) for row in platform_rows]
+
+    cursor.execute("""
+        SELECT id, title, platform, is_manual_course,
+               course_total_pages, course_completed_pages,
+               progress_updated_at, updated_at
+        FROM videos
+        WHERE user_id = %s AND status = 'active'
+        ORDER BY COALESCE(progress_updated_at, updated_at, created_at) DESC
+        LIMIT 6
+    """, (current_user.id,))
+    recent_courses = cursor.fetchall()
+    for course in recent_courses:
+        total_pages = int(course.get('course_total_pages') or 0)
+        completed_pages = int(course.get('course_completed_pages') or 0)
+        course['progress_percent'] = round((completed_pages / total_pages) * 100, 1) if total_pages else 0
+
+    cursor.execute("""
+        SELECT u.id,
+               COALESCE(NULLIF(u.nickname, ''), u.username) AS display_name,
+               u.avatar,
+               COALESCE(SUM(sr.duration), 0) AS total_minutes
+        FROM users u
+        LEFT JOIN study_records sr
+          ON u.id = sr.user_id
+         AND sr.study_date >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)
+        GROUP BY u.id, display_name, u.avatar
+        ORDER BY total_minutes DESC, u.id ASC
+        LIMIT 5
+    """)
+    leaderboard = cursor.fetchall()
+
+    tracker = get_study_tracker(get_db)
+    streak_days = tracker.get_study_streak(current_user.id)
+    pomodoro_stats = PomodoroService.get_statistics(db, current_user.id, 7)
+
+    feature_overview = [
+        {
+            'title': '学习辅助工具',
+            'desc': f'累计 {ai_conversation_count} 段整理记录，支持问答、摘要和文件解析。',
+            'value': ai_conversation_count,
+            'unit': '会话',
+            'url': url_for('ai.index')
+        },
+        {
+            'title': '学习规划',
+            'desc': f'当前 {len(active_plans)} 条计划在推进，支持日历视图和甘特图。',
+            'value': len(active_plans),
+            'unit': '计划',
+            'url': url_for('stats.planner_showcase')
+        },
+        {
+            'title': '错题复盘',
+            'desc': f'错题库 {wrong_book_count} 条，待复盘 {wrong_book_due_count} 条。',
+            'value': wrong_book_due_count,
+            'unit': '待复盘',
+            'url': url_for('stats.wrong_book')
+        },
+        {
+            'title': '专注监督',
+            'desc': f"近 7 天完成 {pomodoro_stats.get('total_completed', 0)} 个番茄钟，完成率 {pomodoro_stats.get('completion_rate', 0)}%。",
+            'value': pomodoro_stats.get('total_completed', 0),
+            'unit': '番茄',
+            'url': url_for('stats.supervision')
+        },
+        {
+            'title': '数据运营',
+            'desc': '从资源分布、活跃排行到后台大屏，一页看到学习运营闭环。',
+            'value': len(leaderboard),
+            'unit': '排行',
+            'url': url_for('stats.admin_showcase')
+        }
+    ]
+
+    recommendations = []
+    for plan in active_plans[:3]:
+        remaining_hours = max(float(plan.get('target_hours') or 0) - float(plan.get('completed_hours') or 0), 0)
+        recommendations.append({
+            'type': 'plan',
+            'title': plan['title'],
+            'hint': f"剩余 {remaining_hours:.1f} 小时，优先冲刺当前学习计划",
+            'url': url_for('stats.planner_showcase')
+        })
+
+    incomplete_courses = [course for course in recent_courses if float(course.get('progress_percent') or 0) < 100]
+    for course in incomplete_courses[:3]:
+        progress_text = f"{course.get('course_completed_pages') or 0}/{course.get('course_total_pages') or 0}"
+        recommendations.append({
+            'type': 'course',
+            'title': course['title'],
+            'hint': f"课程进度 {progress_text}，建议加入今日重点任务",
+            'url': url_for('video.detail', video_id=course['id'])
+        })
+
+    if not recommendations:
+        recommendations.append({
+            'type': 'action',
+            'title': '创建第一条学习路线',
+            'hint': '从一个 30 天冲刺目标开始，先生成一版每日任务草稿。',
+            'url': url_for('stats.planner_showcase')
+        })
+
+    cursor.close()
+
+    return render_template(
+        'dashboard.html',
+        video_count=video_count,
+        note_count=note_count,
+        plan_count=plan_count,
+        recent_videos=recent_videos,
+        recent_notes=recent_notes,
+        active_plans=active_plans,
+        recent_courses=recent_courses,
+        week_study_time=week_study_time,
+        today_study_minutes=today_study_minutes,
+        month_study_minutes=month_study_minutes,
+        growth_labels=growth_labels,
+        growth_data=growth_data,
+        platform_labels=platform_labels,
+        platform_data=platform_data,
+        leaderboard=leaderboard,
+        recommendations=recommendations,
+        streak_days=streak_days,
+        user_profile=user_profile,
+        ai_conversation_count=ai_conversation_count,
+        wrong_book_count=wrong_book_count,
+        wrong_book_due_count=wrong_book_due_count,
+        pomodoro_stats=pomodoro_stats,
+        feature_overview=feature_overview
+    )
+
+
+app.view_functions['dashboard'] = login_required(dashboard_v2)
 
 @app.route('/profile')
 @login_required
@@ -366,7 +644,7 @@ def init_database_tables():
         """)
         db.commit()
 
-        # 创建 AI 对话表（供 Web 与 API 共用）
+        # 创建学习助手对话表（供 Web 与 API 共用）
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS ai_conversations (
                 id INT AUTO_INCREMENT PRIMARY KEY,
@@ -534,6 +812,8 @@ def init_database_tables():
         ensure_column('study_plans', 'progress', "DECIMAL(5,2) NOT NULL DEFAULT 0")
         ensure_column('study_plans', 'status', "VARCHAR(20) NOT NULL DEFAULT 'active'")
         ensure_column('study_plans', 'completed_at', "TIMESTAMP NULL")
+        ensure_column('study_plans', 'course_id', "INT NULL")
+        ensure_index('study_plans', 'idx_course_id', "(course_id)")
 
         ensure_column('study_records', 'plan_id', "INT NULL")
         ensure_index('study_records', 'idx_plan_id', "(plan_id)")
@@ -559,6 +839,10 @@ def init_database_tables():
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """)
         db.commit()
+        ensure_column('pomodoro_sessions', 'timer_mode', "VARCHAR(20) NOT NULL DEFAULT 'countdown'")
+        ensure_column('pomodoro_sessions', 'goal_type', "VARCHAR(20) NOT NULL DEFAULT 'normal'")
+        ensure_column('pomodoro_sessions', 'goal_target_hours', "DECIMAL(8,2) NULL")
+        ensure_column('pomodoro_sessions', 'goal_deadline', "DATE NULL")
 
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS pomodoro_statistics (
@@ -578,6 +862,30 @@ def init_database_tables():
         """)
         db.commit()
 
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS wrong_book_entries (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id INT NOT NULL,
+                title VARCHAR(255) NOT NULL,
+                course_name VARCHAR(255) NULL,
+                question_text MEDIUMTEXT NULL,
+                wrong_answer MEDIUMTEXT NULL,
+                correct_answer MEDIUMTEXT NULL,
+                knowledge_point VARCHAR(255) NULL,
+                error_reason VARCHAR(255) NULL,
+                mastery_level INT NOT NULL DEFAULT 40,
+                review_count INT NOT NULL DEFAULT 0,
+                next_review_date DATE NULL,
+                status VARCHAR(20) NOT NULL DEFAULT 'active',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                INDEX idx_user_id (user_id),
+                INDEX idx_next_review_date (next_review_date),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        """)
+        db.commit()
+
         cursor.close()
         print("数据库表检查完成")
         
@@ -589,7 +897,7 @@ if __name__ == '__main__':
     # 只在主进程显示启动信息（避免reloader重复显示）
     if os.environ.get('WERKZEUG_RUN_MAIN') != 'true':
         print("=" * 50)
-        print("智能学习伙伴系统启动中...")
+        print("学习过程管理系统启动中...")
         print(f"访问地址: http://127.0.0.1:8080")
         print("=" * 50)
         

@@ -42,7 +42,7 @@ docker compose --env-file .env.docker logs -f web
 默认访问地址：
 
 - 应用: `http://127.0.0.1:8080`
-- MySQL: `127.0.0.1:3306`
+- MySQL: 仅在 Docker 网络内提供给 Web 容器使用，默认不暴露到宿主机。
 
 ## 4. 停止服务
 
@@ -58,10 +58,9 @@ docker compose --env-file .env.docker down -v
 
 ## 5. 持久化目录
 
-以下目录会挂载到宿主机：
+以下数据保存在 Docker volume 中：
 
-- `./uploads`
-- `./downloads`
-- `./static/thumbnails`
-
-MySQL 数据保存在 Docker volume `mysql_data` 中。
+- `mysql_data`: MySQL 数据
+- `uploads_data`: 用户上传文件
+- `downloads_data`: 下载缓存文件
+- `thumbnails_data`: 视频缩略图

@@ -7,160 +7,202 @@
     <title>{% block title %}{{ app_name }}{% endblock %}</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-
-    <style>
-        body {
-            font-size: 0.95rem;
-            min-height: 100vh;
-            display: flex;
-            flex-direction: column;
-        }
-
-        main {
-            flex: 1;
-        }
-
-        .navbar {
-            padding: 0.5rem 1rem !important;
-        }
-
-        .navbar-brand {
-            font-size: 1.15rem !important;
-            font-weight: 700;
-        }
-
-        .nav-link {
-            padding: 0.5rem 0.9rem !important;
-        }
-
-        .page-container {
-            width: 100%;
-            max-width: 1440px;
-            margin: 0 auto;
-            padding-left: 16px;
-            padding-right: 16px;
-        }
-
-        .alert {
-            margin-bottom: 0.8rem;
-        }
-
-        footer {
-            margin-top: 2rem;
-        }
-    </style>
 
     {% block head %}{% endblock %}
     {% block extra_css %}{% endblock %}
 </head>
-<body>
-    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
-        <div class="container-fluid">
-            <a class="navbar-brand" href="{{ url_for('index') }}">
-                <i class="bi bi-book-half"></i> {{ app_name }}
-            </a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-            <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav me-auto">
-                    {% if current_user.is_authenticated %}
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('dashboard') }}">
-                            <i class="bi bi-speedometer2"></i> 仪表盘
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('video.index') }}">
-                            <i class="bi bi-camera-video"></i> 视频管理
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('note.index') }}">
-                            <i class="bi bi-journal-text"></i> 我的笔记
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('ai.index') }}">
-                            <i class="bi bi-robot"></i> AI 助手
-                        </a>
-                    </li>
-                    <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" id="statsDropdown" role="button" data-bs-toggle="dropdown">
-                            <i class="bi bi-graph-up"></i> 数据分析
-                        </a>
-                        <ul class="dropdown-menu">
-                            <li><a class="dropdown-item" href="{{ url_for('stats.index') }}">统计总览</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('stats.progress') }}">学习进度</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('stats.plan_list') }}">学习计划</a></li>
-                        </ul>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('community.index') }}">
-                            <i class="bi bi-people"></i> 学习社区
-                        </a>
-                    </li>
-                    {% endif %}
-                </ul>
+<body class="{% block body_class %}{% endblock %}">
+    {% set current_endpoint = request.endpoint or '' %}
+    {% set is_admin_user = current_user.is_authenticated and current_user.username and current_user.username|lower == 'admin' %}
 
-                <ul class="navbar-nav">
-                    {% if current_user.is_authenticated %}
-                    <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button" data-bs-toggle="dropdown">
-                            <i class="bi bi-person-circle"></i> {{ current_user.nickname or current_user.username }}
-                        </a>
-                        <ul class="dropdown-menu dropdown-menu-end">
-                            <li><a class="dropdown-item" href="{{ url_for('profile') }}">个人中心</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('auth.edit_profile') }}">编辑资料</a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('auth.change_password') }}">修改密码</a></li>
-                            <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item" href="{{ url_for('auth.logout') }}">退出登录</a></li>
-                        </ul>
-                    </li>
-                    {% else %}
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('auth.login') }}">
-                            <i class="bi bi-box-arrow-in-right"></i> 登录
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('auth.register') }}">
-                            <i class="bi bi-person-plus"></i> 注册
-                        </a>
-                    </li>
-                    {% endif %}
-                </ul>
-            </div>
+    <header class="topbar">
+        <div class="app-shell">
+            <nav class="navbar navbar-expand-xl app-nav">
+                <a class="navbar-brand app-brand" href="{{ url_for('dashboard' if current_user.is_authenticated else 'index') }}">
+                    <span class="brand-mark">知</span>
+                    <span class="brand-text">
+                        <strong>{{ app_name }}</strong>
+                        <small>4C2025 软件应用与开发参赛作品</small>
+                    </span>
+                </a>
+
+                <button class="navbar-toggler nav-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-label="切换导航">
+                    <i class="bi bi-list"></i>
+                </button>
+
+                <div class="collapse navbar-collapse" id="mainNav">
+                    <ul class="navbar-nav me-auto nav-main">
+                        {% if current_user.is_authenticated %}
+                        <li class="nav-item"><a class="nav-link {% if current_endpoint == 'dashboard' %}active{% endif %}" href="{{ url_for('dashboard') }}"><i class="bi bi-grid-1x2"></i>工作台</a></li>
+                        <li class="nav-item"><a class="nav-link {% if current_endpoint.startswith('ai.') %}active{% endif %}" href="{{ url_for('ai.index') }}"><i class="bi bi-stars"></i>学习助手</a></li>
+                        <li class="nav-item"><a class="nav-link {% if current_endpoint == 'stats.planner_showcase' %}active{% endif %}" href="{{ url_for('stats.planner_showcase') }}"><i class="bi bi-diagram-3"></i>学习规划</a></li>
+                        <li class="nav-item"><a class="nav-link {% if current_endpoint == 'stats.wrong_book' %}active{% endif %}" href="{{ url_for('stats.wrong_book') }}"><i class="bi bi-journal-x"></i>错题本</a></li>
+                        <li class="nav-item"><a class="nav-link {% if current_endpoint == 'stats.supervision' %}active{% endif %}" href="{{ url_for('stats.supervision') }}"><i class="bi bi-stopwatch"></i>专注监督</a></li>
+                        <li class="nav-item"><a class="nav-link {% if current_endpoint.startswith('video.') %}active{% endif %}" href="{{ url_for('video.index') }}"><i class="bi bi-collection-play"></i>课程资源</a></li>
+                        <li class="nav-item"><a class="nav-link {% if current_endpoint.startswith('note.') %}active{% endif %}" href="{{ url_for('note.index') }}"><i class="bi bi-journal-text"></i>学习笔记</a></li>
+                        <li class="nav-item"><a class="nav-link {% if current_endpoint.startswith('community.') %}active{% endif %}" href="{{ url_for('community.index') }}"><i class="bi bi-people"></i>学习社区</a></li>
+                        {% if is_admin_user %}
+                        <li class="nav-item"><a class="nav-link {% if current_endpoint == 'stats.admin_showcase' %}active{% endif %}" href="{{ url_for('stats.admin_showcase') }}"><i class="bi bi-display"></i>管理大屏</a></li>
+                        {% endif %}
+                        {% else %}
+                        <li class="nav-item"><a class="nav-link {% if current_endpoint == 'index' %}active{% endif %}" href="{{ url_for('index') }}"><i class="bi bi-house"></i>作品首页</a></li>
+                        <li class="nav-item"><a class="nav-link" href="{{ url_for('index') }}#highlights"><i class="bi bi-lightning-charge"></i>核心能力</a></li>
+                        <li class="nav-item"><a class="nav-link" href="{{ url_for('index') }}#submission"><i class="bi bi-folder-check"></i>提交材料</a></li>
+                        <li class="nav-item"><a class="nav-link" href="{{ url_for('index') }}#demo"><i class="bi bi-play-btn"></i>演示路线</a></li>
+                        {% endif %}
+                    </ul>
+
+                    <ul class="navbar-nav nav-actions">
+                        {% if current_user.is_authenticated %}
+                        <li class="nav-item"><a class="btn btn-primary nav-cta" href="{{ url_for('video.add') }}"><i class="bi bi-plus-circle"></i>添加资源</a></li>
+                        <li class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle user-menu" href="#" data-bs-toggle="dropdown">
+                                <i class="bi bi-person-circle"></i>{{ current_user.nickname or current_user.username }}
+                            </a>
+                            <ul class="dropdown-menu dropdown-menu-end p-2">
+                                <li><a class="dropdown-item" href="{{ url_for('profile') }}">个人中心</a></li>
+                                <li><a class="dropdown-item" href="{{ url_for('auth.edit_profile') }}">编辑资料</a></li>
+                                <li><a class="dropdown-item" href="{{ url_for('auth.change_password') }}">修改密码</a></li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li><a class="dropdown-item" href="{{ url_for('auth.logout') }}">退出登录</a></li>
+                            </ul>
+                        </li>
+                        {% else %}
+                        <li class="nav-item"><a class="nav-link" href="{{ url_for('auth.login') }}">登录</a></li>
+                        <li class="nav-item"><a class="btn btn-primary nav-cta" href="{{ url_for('auth.register') }}">立即体验</a></li>
+                        {% endif %}
+                    </ul>
+                </div>
+            </nav>
         </div>
-    </nav>
+    </header>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
-        <div class="page-container mt-2">
+        <div class="app-shell flash-stack">
             {% for category, message in messages %}
-            <div class="alert alert-{{ category }} alert-dismissible fade show shadow-sm" role="alert">
-                <strong>{{ message }}</strong>
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                <div class="fw-semibold">{{ message }}</div>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="关闭"></button>
             </div>
             {% endfor %}
         </div>
         {% endif %}
     {% endwith %}
 
-    <main class="page-container my-3">
-        {% block content %}{% endblock %}
+    <main class="page-main {% block page_main_class %}{% endblock %}">
+        <div class="app-shell {% block app_shell_class %}{% endblock %}">
+            {% block content %}{% endblock %}
+        </div>
     </main>
 
-    <footer class="bg-light text-center text-muted py-3">
-        <div class="page-container">
-            <p class="mb-0">智能学习伙伴系统</p>
+    {% block page_footer %}
+    <footer class="site-footer">
+        <div class="app-shell">
+            <div class="footer-inner">
+                <div>
+                    <strong>{{ app_name }}</strong>
+                    <span>学习资源管理、计划拆解、错题复盘、笔记沉淀与专注监督一体化平台</span>
+                </div>
+                <span>{{ app_version }}</span>
+            </div>
         </div>
     </footer>
+    {% endblock %}
+
+    <button id="backToTop" class="back-to-top" type="button" aria-label="回到顶部">
+        <i class="bi bi-arrow-up"></i>
+    </button>
+
+    {% if current_user.is_authenticated %}
+    <div class="widget-dock" id="widgetDock">
+        <section class="widget-panel" id="globalAiPanel" data-widget-panel="ai" aria-label="学习助手">
+            <div class="widget-header">
+                <div>
+                    <strong>学习助手</strong>
+                    <small>用于问答、摘要和材料整理。</small>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-close-widget="ai">收起</button>
+            </div>
+            <div class="widget-body">
+                <div class="dock-chat-log" id="globalAiMessages">
+                    <div class="dock-message system">
+                        <div class="dock-bubble">可以直接提问，也可以附加文本文件辅助整理。</div>
+                    </div>
+                </div>
+            </div>
+            <div class="widget-footer">
+                <div class="dock-file-list" id="globalAiFiles"></div>
+                <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                    <label class="btn btn-sm btn-outline-secondary mb-0" for="globalAiFileInput"><i class="bi bi-paperclip"></i>添加文件</label>
+                    <input id="globalAiFileInput" type="file" class="d-none" multiple accept=".txt,.md,.py,.json,.csv,.sql,.js,.ts,.html,.css,.java,.cpp,.c,image/*">
+                    <small class="text-muted">文本会自动提取，图片会作为附件说明。</small>
+                </div>
+                <textarea id="globalAiInput" class="form-control dock-composer" placeholder="输入问题，Ctrl+Enter 发送"></textarea>
+                <div class="d-flex justify-content-between align-items-center gap-2 mt-2">
+                    <small class="text-muted" id="globalAiStatus">就绪</small>
+                    <button type="button" class="btn btn-primary" id="globalAiSend">发送</button>
+                </div>
+            </div>
+        </section>
+
+        <section class="widget-panel" id="globalPomodoroPanel" data-widget-panel="pomodoro" aria-label="全局番茄钟">
+            <div class="widget-header">
+                <div>
+                    <strong>全局番茄钟</strong>
+                    <small>普通番茄钟、阶段目标和每日习惯都可以从这里开始。</small>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-close-widget="pomodoro">收起</button>
+            </div>
+            <div class="widget-body">
+                <div class="text-muted small">当前状态</div>
+                <div class="fw-semibold mb-3" id="globalPomodoroState">未开始</div>
+                <div class="dock-pomodoro-time mb-3" id="globalPomodoroTime">25:00</div>
+                <input id="globalPomodoroTask" class="form-control mb-3" placeholder="当前专注任务">
+                <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="番茄钟类型">
+                    <button type="button" class="btn btn-outline-secondary dock-goal-mode active" data-goal-type="normal">普通番茄钟</button>
+                    <button type="button" class="btn btn-outline-secondary dock-goal-mode" data-goal-type="deadline">定目标</button>
+                    <button type="button" class="btn btn-outline-secondary dock-goal-mode" data-goal-type="habit">养习惯</button>
+                </div>
+                <div class="dock-goal-fields mb-3" id="globalPomodoroGoalFields">
+                    <div class="row g-2">
+                        <div class="col-7">
+                            <input id="globalPomodoroTargetHours" type="number" min="0.5" step="0.5" class="form-control" placeholder="完成量(小时)">
+                        </div>
+                        <div class="col-5">
+                            <input id="globalPomodoroDeadline" type="date" class="form-control">
+                        </div>
+                    </div>
+                    <small class="text-muted d-block mt-2" id="globalPomodoroGoalHint">定目标：在目标日期前累计完成指定小时。</small>
+                </div>
+                <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="计时方式">
+                    <button type="button" class="btn btn-outline-secondary dock-timer-mode active" data-timer-mode="countdown">倒计时</button>
+                    <button type="button" class="btn btn-outline-secondary dock-timer-mode" data-timer-mode="countup">正计时</button>
+                    <button type="button" class="btn btn-outline-secondary dock-timer-mode" data-timer-mode="none">不计时</button>
+                </div>
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <button type="button" class="btn btn-outline-secondary dock-preset active" data-pomodoro-duration="25">25 分钟</button>
+                    <button type="button" class="btn btn-outline-secondary dock-preset" data-pomodoro-duration="45">45 分钟</button>
+                    <button type="button" class="btn btn-outline-secondary dock-preset" data-pomodoro-duration="60">60 分钟</button>
+                </div>
+                <div class="d-grid gap-2">
+                    <button type="button" class="btn btn-primary" id="globalPomodoroStart">开始专注</button>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-outline-success flex-fill" id="globalPomodoroComplete" disabled>完成</button>
+                        <button type="button" class="btn btn-outline-danger flex-fill" id="globalPomodoroInterrupt" disabled>中断</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <button type="button" class="widget-fab ai" id="globalAiFab" aria-label="打开学习助手"><i class="bi bi-stars"></i></button>
+        <button type="button" class="widget-fab" id="globalPomodoroFab" aria-label="打开番茄钟"><i class="bi bi-stopwatch"></i></button>
+    </div>
+    {% endif %}
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
     {% block extra_js %}{% endblock %}
 </body>

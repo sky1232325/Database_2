@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+
+{% block title %}专注监督 - {{ app_name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .supervision-grid {
+        display: grid;
+        grid-template-columns: 1.1fr 0.9fr;
+        gap: 1rem;
+    }
+
+    .super-card {
+        padding: 1rem;
+    }
+
+    .stats-strip {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.85rem;
+    }
+
+    .stats-box {
+        padding: 1rem;
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.82);
+    }
+
+    .habit-grid {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 0.7rem;
+    }
+
+    .habit-cell {
+        padding: 0.8rem;
+        border-radius: 8px;
+        background: rgba(238, 245, 255, 0.72);
+        min-height: 92px;
+    }
+
+    @media (max-width: 1100px) {
+        .supervision-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    @media (max-width: 768px) {
+        .stats-strip,
+        .habit-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="stats-strip mb-3">
+    <div class="glass-card stats-box">
+        <div class="text-muted small">今日学习</div>
+        <div class="fs-2 fw-bold">{{ (today_minutes / 60)|round(1) }}h</div>
+    </div>
+    <div class="glass-card stats-box">
+        <div class="text-muted small">本周学习</div>
+        <div class="fs-2 fw-bold">{{ (week_minutes / 60)|round(1) }}h</div>
+    </div>
+    <div class="glass-card stats-box">
+        <div class="text-muted small">连续学习</div>
+        <div class="fs-2 fw-bold">{{ streak_days }} 天</div>
+    </div>
+    <div class="glass-card stats-box">
+        <div class="text-muted small">番茄完成率</div>
+        <div class="fs-2 fw-bold">{{ pomodoro_stats.completion_rate }}%</div>
+    </div>
+</section>
+
+<section class="supervision-grid">
+    <div class="glass-card super-card">
+        <div class="d-flex justify-content-between align-items-center gap-3 flex-wrap">
+            <div class="section-chip">专注记录</div>
+            <div class="d-flex gap-2 flex-wrap">
+                <button id="checkInBtn" class="btn btn-primary px-4">今日打卡</button>
+                <button class="btn btn-outline-primary px-4" type="button" id="openPomodoroFromPage">打开番茄钟</button>
+            </div>
+        </div>
+        <div id="checkInMessage" class="small text-muted mt-3"></div>
+
+        <div class="section-chip mt-4">21 天记录</div>
+        <div class="habit-grid mt-3">
+            {% for item in habit_grid %}
+            <div class="habit-cell">
+                <div class="d-flex justify-content-between align-items-center">
+                    <strong>{{ item.label }}</strong>
+                    <span class="badge text-bg-light">{{ item.minutes }}m</span>
+                </div>
+                <div class="progress mt-3" style="height: 8px;">
+                    <div class="progress-bar" style="width: {{ item.intensity }}%; background: linear-gradient(90deg, #183153, #e97039);"></div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="glass-card super-card">
+        <div class="section-chip">专注统计</div>
+        <div class="mt-3">
+            <div class="d-flex justify-content-between mb-2">
+                <span>已完成番茄</span>
+                <strong>{{ pomodoro_stats.total_completed }}</strong>
+            </div>
+            <div class="d-flex justify-content-between mb-2">
+                <span>专注分钟</span>
+                <strong>{{ pomodoro_stats.total_focus_time }}</strong>
+            </div>
+            <div class="d-flex justify-content-between mb-2">
+                <span>最长连续</span>
+                <strong>{{ pomodoro_stats.max_continuous_days }} 天</strong>
+            </div>
+            <div class="d-flex justify-content-between mb-2">
+                <span>中断次数</span>
+                <strong>{{ pomodoro_stats.total_interrupted }}</strong>
+            </div>
+        </div>
+
+        <div class="mt-4 p-4 rounded-4" style="background: rgba(238,245,255,0.72);">
+            <div class="fw-semibold">执行建议</div>
+            <div class="small text-muted mt-2">
+                如果今天还没进入状态，先开启 25 分钟番茄钟，再把接下来的任务拆成更短的动作。
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(() => {
+    const checkInBtn = document.getElementById('checkInBtn');
+    const checkInMessage = document.getElementById('checkInMessage');
+
+    checkInBtn?.addEventListener('click', async () => {
+        try {
+            const response = await fetch('/api/gamification/checkin', { method: 'POST' });
+            const data = await response.json();
+            checkInMessage.textContent = data.message || data.error || '打卡完成';
+        } catch (error) {
+            checkInMessage.textContent = `打卡失败：${error.message}`;
+        }
+    });
+
+    document.getElementById('openPomodoroFromPage')?.addEventListener('click', () => {
+        document.getElementById('globalPomodoroPanel')?.classList.add('is-open');
+        document.getElementById('globalPomodoroFab')?.classList.add('is-open');
+    });
+})();
+</script>
+{% endblock %}

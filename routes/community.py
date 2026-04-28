@@ -6,6 +6,8 @@ from flask_login import login_required, current_user
 from .utils import get_db
 from services.favorite_service import toggle_note_favorite
 import MySQLdb.cursors
+import markdown
+import bleach
 
 community_bp = Blueprint('community', __name__)
 
@@ -106,10 +108,22 @@ def note_detail(note_id):
     db.commit()
     
     cursor.close()
+    content = markdown.markdown(
+        note.get('content') or '',
+        extensions=['fenced_code', 'tables', 'nl2br']
+    )
+    content = bleach.clean(
+        content,
+        tags=['p', 'br', 'strong', 'em', 'u', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+              'ul', 'ol', 'li', 'code', 'pre', 'blockquote', 'a', 'table', 'thead',
+              'tbody', 'tr', 'th', 'td'],
+        attributes={'a': ['href', 'title'], 'code': ['class']}
+    )
     
     return render_template('community/note_detail.html',
                          note=note,
                          comments=comments,
+                         content=content,
                          is_favorited=is_favorited)
 
 @community_bp.route('/note/<int:note_id>/comment', methods=['POST'])

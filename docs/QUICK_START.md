@@ -1,72 +1,99 @@
-# 🚀 快速开始指南
+# 快速启动指南
 
-## 🎯 5分钟完成部署
+本文档用于帮助评审或开发者在本地快速启动“学习过程管理系统”。
 
-### 1️⃣ 确认数据库已更新 ✅
+## 1. 环境要求
+
+- Python 3.11+
+- MySQL 8.0+
+- pip
+
+如果使用 Docker 方式运行，只需要安装 Docker Desktop 或 Docker Engine。
+
+## 2. 本地启动
+
+安装依赖：
+
 ```bash
-# 数据库已导入，无需再次执行
-# mysql -u root -padmin learning_platform < database_schema.sql
+pip install -r requirements.txt
 ```
 
-### 2️⃣ 启动应用
+创建数据库：
+
+```sql
+CREATE DATABASE learning_partner CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+导入数据库结构：
+
+```bash
+mysql -u root -p learning_partner < database_schema.sql
+```
+
+复制环境变量示例并按本机数据库配置修改：
+
+```bash
+cp .env.example .env
+```
+
+启动应用：
+
 ```bash
 python app.py
 ```
 
-### 3️⃣ 访问应用
-```
-打开浏览器访问: http://127.0.0.1:8080
-```
+访问地址：
 
----
-
-## 🧪 API快速测试
-
-### 番茄钟功能
-```python
-import requests
-
-# 获取白噪音列表 (无需登录)
-r = requests.get('http://127.0.0.1:8080/api/pomodoro/white-noises')
-print(r.json())
+```text
+http://127.0.0.1:8080
 ```
 
-### 游戏化功能
-```python
-# 查看签到奖励配置 (需要登录)
-r = requests.get('http://127.0.0.1:8080/api/gamification/rewards',
-                 cookies={'session': 'your_session_cookie'})
-print(r.json())
+## 3. Docker 启动
+
+复制 Docker 环境变量：
+
+```bash
+cp .env.docker.example .env.docker
 ```
 
----
+启动服务：
 
-## 📚 新增功能清单
+```bash
+docker compose --env-file .env.docker up -d --build
+```
 
-| 模块 | API路径 | 状态 |
-|-----|---------|------|
-| 🍅 番茄钟 | `/api/pomodoro/*` | ✅ 运行中 |
-| 🎮 游戏化 | `/api/gamification/*` | ✅ 运行中 |
-| 📄 导出 | `/api/export/*` | ✅ 运行中 |
-| 🤖 学习路径 | `/api/learning-path/*` | ✅ 运行中 |
-| 👥 学习小组 | `/api/group/*` | ✅ 运行中 |
+查看状态：
 
----
+```bash
+docker compose --env-file .env.docker ps
+```
 
-## 📖 详细文档
+停止服务：
 
-- **完整功能说明**: `NEW_FEATURES.md`
-- **完成报告**: `COMPLETION_REPORT.md`
-- **数据库结构**: `database_schema.sql`
+```bash
+docker compose --env-file .env.docker down
+```
 
----
+## 4. 核心页面
 
-## 🎉 恭喜！
+- 首页：`/`
+- 登录：`/auth/login`
+- 注册：`/auth/register`
+- 工作台：`/dashboard`
+- 课程资源：`/video/list`
+- 笔记：`/note/list`
+- 统计看板：`/stats`
 
-你的智能学习伙伴系统现在拥有了：
-- ✅ 22个新数据表
-- ✅ 45+ 个新API接口
-- ✅ 5大核心功能模块
-- ✅ 3500+ 行高质量代码
+## 5. 参赛材料
 
-**下一步**: 开始开发前端界面，让用户可以使用这些强大的新功能！
+比赛提交目录位于：
+
+```text
+dist/作品编号-学习过程管理系统-提交材料/
+```
+
+详细整理规则见：
+
+```text
+docs/4C2025_SUBMISSION_GUIDE.md
+```

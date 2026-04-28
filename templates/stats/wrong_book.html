@@ -1,0 +1,354 @@
+{% extends "base.html" %}
+
+{% block title %}错题本 - {{ app_name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .wrongbook-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 420px;
+        gap: 1rem;
+        align-items: start;
+    }
+
+    .wb-card {
+        padding: 1rem;
+    }
+
+    .metric-strip {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.85rem;
+    }
+
+    .metric-item {
+        padding: 1rem;
+        border-radius: 8px;
+        background: rgba(238, 245, 255, 0.76);
+    }
+
+    .entry-list,
+    .weak-list {
+        display: grid;
+        gap: 0.9rem;
+    }
+
+    .entry-card,
+    .weak-card {
+        padding: 0.9rem;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.82);
+    }
+
+    .entry-image {
+        width: 100%;
+        max-height: 220px;
+        object-fit: cover;
+        border-radius: 8px;
+        margin-top: 0.85rem;
+        background: rgba(238, 245, 255, 0.72);
+    }
+
+    .entry-scroll {
+        max-height: 68vh;
+        overflow-y: auto;
+        padding-right: 0.3rem;
+    }
+
+    .analysis-box {
+        white-space: pre-wrap;
+        padding: 0.85rem 0.95rem;
+        border-radius: 8px;
+        background: rgba(238, 245, 255, 0.76);
+    }
+
+    .upload-box {
+        padding: 1rem;
+        border-radius: 8px;
+        background: rgba(238, 245, 255, 0.76);
+        border: 1px dashed rgba(24, 49, 83, 0.18);
+    }
+
+    .preview-image {
+        width: 100%;
+        max-height: 260px;
+        object-fit: contain;
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.92);
+        display: none;
+    }
+
+    @media (max-width: 1100px) {
+        .wrongbook-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    @media (max-width: 768px) {
+        .metric-strip {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="metric-strip mb-3">
+    <div class="glass-card metric-item">
+        <div class="text-muted small">错题总量</div>
+        <div class="fs-2 fw-bold">{{ entries|length }}</div>
+    </div>
+    <div class="glass-card metric-item">
+        <div class="text-muted small">待复盘</div>
+        <div class="fs-2 fw-bold">{{ due_count }}</div>
+    </div>
+    <div class="glass-card metric-item">
+        <div class="text-muted small">薄弱知识点</div>
+        <div class="fs-2 fw-bold">{{ weak_points|length }}</div>
+    </div>
+</section>
+
+<section class="wrongbook-grid">
+    <div class="glass-card wb-card">
+        <div class="section-chip">复盘队列</div>
+        <div class="entry-list entry-scroll mt-3">
+            {% for entry in entries %}
+            <article class="entry-card">
+                <div class="d-flex justify-content-between align-items-start gap-3">
+                    <div>
+                        <div class="fw-semibold">{{ entry.title }}</div>
+                        <div class="small text-muted mt-1">
+                            {{ entry.course_name or '未绑定课程' }} · {{ entry.knowledge_point or '未标注知识点' }}
+                        </div>
+                    </div>
+                    <span class="badge text-bg-light">掌握度 {{ entry.mastery_level }}%</span>
+                </div>
+
+                {% if entry.question_text %}
+                <div class="mt-3 small">{{ entry.question_text }}</div>
+                {% endif %}
+
+                {% if entry.image_path %}
+                <img src="{{ url_for('static', filename=entry.image_path) }}" alt="错题图片" class="entry-image">
+                {% endif %}
+
+                {% if entry.ai_analysis %}
+                <div class="analysis-box mt-3">{{ entry.ai_analysis }}</div>
+                {% endif %}
+
+                <div class="row g-2 mt-3 small text-muted">
+                    <div class="col-md-4">复盘次数 {{ entry.review_count }}</div>
+                    <div class="col-md-4">下次复盘 {{ entry.next_review_date or '未安排' }}</div>
+                    <div class="col-md-4">错误原因 {{ entry.error_reason or '未填写' }}</div>
+                </div>
+
+                <div class="small text-muted mt-3">建议：{{ entry.review_tip }}</div>
+
+                <form action="{{ url_for('stats.review_wrong_book_entry', entry_id=entry.id) }}" method="post" class="d-flex gap-2 mt-3">
+                    <input type="number" name="mastery_level" min="0" max="100" value="{{ entry.mastery_level }}" class="form-control rounded-pill">
+                    <button class="btn btn-brand rounded-pill px-4" type="submit">记录一次复盘</button>
+                </form>
+            </article>
+            {% else %}
+            <div class="entry-card text-muted">先录入几道题，系统才会开始给你安排复盘节奏。</div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="glass-card wb-card">
+        <div class="section-chip">新增错题</div>
+        <form method="post" enctype="multipart/form-data" class="mt-3" id="wrongBookForm">
+            <div class="upload-box">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <div class="fw-semibold">图片录入</div>
+                        <div class="small text-muted">上传图片或手动填写都可以。</div>
+                    </div>
+                    <label class="btn btn-outline-primary rounded-pill mb-0" for="questionImage">选择图片</label>
+                </div>
+                <input id="questionImage" name="question_image" type="file" accept="image/*" class="d-none file-input">
+                <img id="questionImagePreview" class="preview-image preview-image mt-3" alt="错题图片预览">
+            </div>
+
+            <div class="d-flex gap-2 mt-3">
+                <button type="button" class="btn btn-outline-secondary rounded-pill px-4" id="analyzeWrongBookBtn">解析图片</button>
+                <small class="text-muted align-self-center" id="analyzeStatus">待解析</small>
+            </div>
+
+            <input type="hidden" name="ai_analysis" id="aiAnalysisInput">
+
+            <div class="mt-3">
+                <label class="form-label">错题标题</label>
+                <input class="form-control rounded-4 border-0 p-3" style="background: rgba(238,245,255,0.78);" name="title" id="wrongTitle" required>
+            </div>
+            <div class="row g-3 mt-1">
+                <div class="col-md-6">
+                    <label class="form-label">所属课程</label>
+                    <input class="form-control rounded-4 border-0 p-3" style="background: rgba(238,245,255,0.78);" name="course_name" id="courseName">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">知识点</label>
+                    <input class="form-control rounded-4 border-0 p-3" style="background: rgba(238,245,255,0.78);" name="knowledge_point" id="knowledgePoint">
+                </div>
+            </div>
+            <div class="mt-3">
+                <label class="form-label">题目内容</label>
+                <textarea class="form-control rounded-4 border-0 p-3" style="background: rgba(238,245,255,0.78);" rows="4" name="question_text" id="questionText"></textarea>
+            </div>
+            <div class="mt-3">
+                <label class="form-label">错误答案</label>
+                <textarea class="form-control rounded-4 border-0 p-3" style="background: rgba(238,245,255,0.78);" rows="3" name="wrong_answer" id="wrongAnswer"></textarea>
+            </div>
+            <div class="mt-3">
+                <label class="form-label">正确答案</label>
+                <textarea class="form-control rounded-4 border-0 p-3" style="background: rgba(238,245,255,0.78);" rows="3" name="correct_answer" id="correctAnswer"></textarea>
+            </div>
+            <div class="mt-3">
+                <label class="form-label">错误原因</label>
+                <input class="form-control rounded-4 border-0 p-3" style="background: rgba(238,245,255,0.78);" name="error_reason" id="errorReason" placeholder="概念混淆 / 计算粗心 / 审题不清">
+            </div>
+            <div class="mt-3">
+                <label class="form-label">解析说明</label>
+                <textarea class="form-control rounded-4 border-0 p-3" style="background: rgba(238,245,255,0.78);" rows="6" id="aiAnalysisPreview" placeholder="点击“解析图片”后自动生成，也可以手动补充"></textarea>
+            </div>
+            <div class="mt-3">
+                <label class="form-label">当前掌握度</label>
+                <input type="range" class="form-range" name="mastery_level" min="0" max="100" value="40">
+            </div>
+            <button class="btn btn-brand rounded-pill px-4 mt-2" type="submit">加入错题本</button>
+        </form>
+
+        <div class="section-chip mt-4">薄弱知识点</div>
+        <div class="weak-list mt-3">
+            {% for point in weak_points %}
+            <div class="weak-card">
+                <div class="fw-semibold">{{ point.name or point.title or point.knowledge_name or '知识点' }}</div>
+                <small class="text-muted">掌握度 {{ point.mastery_level or 0 }}% · 练习 {{ point.practice_count or 0 }} 次</small>
+            </div>
+            {% else %}
+            <div class="weak-card text-muted">目前还没有足够的数据生成薄弱知识点画像。</div>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(() => {
+    const imageInput = document.getElementById('questionImage');
+    const preview = document.getElementById('questionImagePreview');
+    const analyzeButton = document.getElementById('analyzeWrongBookBtn');
+    const analyzeStatus = document.getElementById('analyzeStatus');
+    const aiAnalysisInput = document.getElementById('aiAnalysisInput');
+    const aiAnalysisPreview = document.getElementById('aiAnalysisPreview');
+
+    const fieldMap = {
+        title: document.getElementById('wrongTitle'),
+        course_name: document.getElementById('courseName'),
+        knowledge_point: document.getElementById('knowledgePoint'),
+        question_text: document.getElementById('questionText'),
+        wrong_answer: document.getElementById('wrongAnswer'),
+        correct_answer: document.getElementById('correctAnswer'),
+        error_reason: document.getElementById('errorReason')
+    };
+
+    if (preview) {
+        imageInput?.addEventListener('change', () => {
+            const file = imageInput.files && imageInput.files[0];
+            if (!file) {
+                preview.style.display = 'none';
+                preview.src = '';
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                preview.src = event.target.result;
+                preview.style.display = 'block';
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    analyzeButton?.addEventListener('click', async () => {
+        const file = imageInput?.files && imageInput.files[0];
+        if (!file && !fieldMap.question_text.value.trim()) {
+            analyzeStatus.textContent = '请先上传图片或填写题目内容';
+            return;
+        }
+
+        analyzeButton.disabled = true;
+        analyzeStatus.textContent = '正在 OCR 和解析...';
+
+        try {
+            const imageText = file ? await extractImageText(file) : '';
+            const response = await fetch('{{ url_for("stats.analyze_wrong_book") }}', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    image_text: imageText,
+                    title: fieldMap.title.value,
+                    course_name: fieldMap.course_name.value,
+                    knowledge_point: fieldMap.knowledge_point.value,
+                    question_text: fieldMap.question_text.value,
+                    wrong_answer: fieldMap.wrong_answer.value,
+                    correct_answer: fieldMap.correct_answer.value
+                })
+            });
+            const data = await response.json();
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || '解析失败');
+            }
+
+            const parsed = data.parsed || {};
+            if (parsed.title && !fieldMap.title.value.trim()) fieldMap.title.value = parsed.title;
+            if (parsed.knowledge_point) fieldMap.knowledge_point.value = parsed.knowledge_point;
+            if (parsed.question_text) fieldMap.question_text.value = parsed.question_text;
+            if (parsed.wrong_answer) fieldMap.wrong_answer.value = parsed.wrong_answer;
+            if (parsed.correct_answer) fieldMap.correct_answer.value = parsed.correct_answer;
+            if (parsed.error_reason) fieldMap.error_reason.value = parsed.error_reason;
+            if (parsed.ai_analysis) {
+                aiAnalysisInput.value = parsed.ai_analysis;
+                aiAnalysisPreview.value = parsed.ai_analysis;
+            } else if (data.raw) {
+                aiAnalysisInput.value = data.raw;
+                aiAnalysisPreview.value = data.raw;
+            }
+
+            analyzeStatus.textContent = '解析已完成';
+        } catch (error) {
+            analyzeStatus.textContent = error.message || '解析失败';
+        } finally {
+            analyzeButton.disabled = false;
+        }
+    });
+
+    aiAnalysisPreview?.addEventListener('input', () => {
+        aiAnalysisInput.value = aiAnalysisPreview.value;
+    });
+
+    let tesseractLoader = null;
+
+    async function ensureTesseract() {
+        if (window.Tesseract) return window.Tesseract;
+        if (tesseractLoader) return tesseractLoader;
+
+        tesseractLoader = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+            script.onload = () => resolve(window.Tesseract);
+            script.onerror = () => reject(new Error('OCR 脚本加载失败'));
+            document.head.appendChild(script);
+        });
+        return tesseractLoader;
+    }
+
+    async function extractImageText(file) {
+        const Tesseract = await ensureTesseract();
+        const result = await Tesseract.recognize(file, 'chi_sim+eng');
+        return (result.data.text || '').trim();
+    }
+})();
+</script>
+{% endblock %}

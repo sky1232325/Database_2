@@ -6,7 +6,7 @@ import json
 import re
 import uuid
 
-from flask import Blueprint, Response, jsonify, render_template, request
+from flask import Blueprint, Response, jsonify, render_template, request, stream_with_context
 from flask_login import current_user, login_required
 from config import Config
 
@@ -61,6 +61,27 @@ def _build_agent_context(user_id):
         LIMIT 5
     """, (user_id,))
     plans = cursor.fetchall()
+    cursor.execute("""
+        SELECT id, title, author, total_pages
+        FROM books
+        WHERE user_id = %s
+        ORDER BY updated_at DESC, created_at DESC
+        LIMIT 5
+    """, (user_id,))
+    books = cursor.fetchall()
+    cursor.execute("""
+        SELECT COUNT(*) AS total,
+               SUM(CASE WHEN next_review_date IS NOT NULL AND next_review_date <= CURDATE() THEN 1 ELSE 0 END) AS due_count
+        FROM wrong_book_entries
+        WHERE user_id = %s AND status = 'active'
+    """, (user_id,))
+    wrong_book = cursor.fetchone() or {'total': 0, 'due_count': 0}
+    cursor.execute("""
+        SELECT COUNT(*) AS total
+        FROM notes
+        WHERE user_id = %s
+    """, (user_id,))
+    note_total = (cursor.fetchone() or {}).get('total') or 0
     cursor.close()
 
     lines = ['当前课程：']
@@ -86,6 +107,17 @@ def _build_agent_context(user_id):
             )
     else:
         lines.append('- 暂无学习计划')
+
+    lines.append(f"Notes: {note_total}")
+    lines.append(f"WrongBook: total={wrong_book.get('total') or 0}, due={wrong_book.get('due_count') or 0}")
+    if books:
+        lines.append('Books:')
+        for book in books:
+            lines.append(
+                f"- #{book['id']} {book['title']} / {book.get('author') or 'Unknown'} / {book.get('total_pages') or 0} pages"
+            )
+    else:
+        lines.append('Books: none')
 
     return '\n'.join(lines)
 
@@ -203,6 +235,121 @@ def _create_study_plan(cursor, user_id, title, description='', duration_days=30,
     return cursor.lastrowid, start_date, end_date, target_hours
 
 
+def _extract_quoted_segments(message):
+    return [item.strip() for item in re.findall(r'[《“\"]([^》”\"]+)[》”\"]', message or '') if item.strip()]
+
+
+def _find_book(cursor, user_id, book_id=None, book_title=None):
+    if book_id:
+        cursor.execute("""
+            SELECT * FROM books
+            WHERE id = %s AND user_id = %s
+        """, (book_id, user_id))
+        return cursor.fetchone()
+
+    book_title = (book_title or '').strip()
+    if not book_title:
+        return None
+
+    cursor.execute("""
+        SELECT * FROM books
+        WHERE user_id = %s AND title = %s
+        ORDER BY updated_at DESC, created_at DESC
+        LIMIT 1
+    """, (user_id, book_title))
+    book = cursor.fetchone()
+    if book:
+        return book
+
+    cursor.execute("""
+        SELECT * FROM books
+        WHERE user_id = %s AND title LIKE %s
+        ORDER BY updated_at DESC, created_at DESC
+        LIMIT 1
+    """, (user_id, f"%{book_title}%"))
+    return cursor.fetchone()
+
+
+def _create_book(cursor, user_id, title, author='', total_pages=0, description=''):
+    cursor.execute("""
+        INSERT INTO books (user_id, title, author, total_pages, description)
+        VALUES (%s, %s, %s, %s, %s)
+    """, (user_id, title, author or None, _clamp_int(total_pages, 0, 0), description or None))
+    return cursor.lastrowid
+
+
+def _bind_course_book(cursor, user_id, course_id, book_id):
+    cursor.execute("""
+        UPDATE videos
+        SET book_id = %s
+        WHERE id = %s AND user_id = %s AND status = 'active'
+    """, (book_id, course_id, user_id))
+
+
+def _create_note(cursor, user_id, title, content, video_id=None, keywords=''):
+    cursor.execute("""
+        INSERT INTO notes (user_id, video_id, title, content, summary, keywords, is_public)
+        VALUES (%s, %s, %s, %s, NULL, %s, 0)
+    """, (user_id, video_id, title, content, keywords or None))
+    return cursor.lastrowid
+
+
+def _ensure_wrong_book_table(cursor):
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS wrong_book_entries (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            user_id INT NOT NULL,
+            title VARCHAR(255) NOT NULL,
+            course_name VARCHAR(255) NULL,
+            question_text MEDIUMTEXT NULL,
+            wrong_answer MEDIUMTEXT NULL,
+            correct_answer MEDIUMTEXT NULL,
+            knowledge_point VARCHAR(255) NULL,
+            error_reason VARCHAR(255) NULL,
+            mastery_level INT NOT NULL DEFAULT 40,
+            review_count INT NOT NULL DEFAULT 0,
+            next_review_date DATE NULL,
+            status VARCHAR(20) NOT NULL DEFAULT 'active',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            INDEX idx_user_id (user_id),
+            INDEX idx_next_review_date (next_review_date),
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """)
+
+
+def _create_wrong_book_entry(cursor, user_id, title, course_name='', question_text='', wrong_answer='',
+                             correct_answer='', knowledge_point='', error_reason='', mastery_level=40):
+    _ensure_wrong_book_table(cursor)
+    next_review_date = date.today() + timedelta(days=1)
+    cursor.execute("""
+        INSERT INTO wrong_book_entries
+        (user_id, title, course_name, question_text, wrong_answer, correct_answer,
+         knowledge_point, error_reason, mastery_level, next_review_date, status)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'active')
+    """, (
+        user_id, title, course_name or None, question_text or None, wrong_answer or None,
+        correct_answer or None, knowledge_point or None, error_reason or None,
+        max(0, min(_clamp_int(mastery_level, 40, 0), 100)), next_review_date
+    ))
+    return cursor.lastrowid, next_review_date
+
+
+def _start_pomodoro(db, user_id, task_name, duration=25):
+    from services.pomodoro_service import PomodoroService
+    result = PomodoroService.start_pomodoro(
+        db,
+        user_id,
+        task_name=task_name or '专注学习',
+        task_type='custom',
+        task_id=None,
+        duration=_clamp_int(duration, 25, 15),
+        white_noise='none'
+    )
+    return result
+
+
 def _extract_first_url(message):
     match = re.search(r'https?://[^\s<>"\u3001\uff0c]+', message or '')
     return match.group(0).strip() if match else ''
@@ -285,7 +432,7 @@ def _create_video_from_url(db, user_id, url):
     }
 
 
-def _extract_course_title(message):
+def _extract_course_title_legacy(message):
     left = message.find('《')
     right = message.find('》', left + 1) if left != -1 else -1
     if left != -1 and right != -1 and right > left + 1:
@@ -298,7 +445,7 @@ def _extract_course_title(message):
     return ''
 
 
-def _infer_actions_from_message(message):
+def _infer_actions_from_message_legacy(message):
     actions = []
     course_title = _extract_course_title(message)
     video_url = _extract_first_url(message)
@@ -355,6 +502,234 @@ def _infer_actions_from_message(message):
     return {'reply': reply, 'actions': actions}
 
 
+def _extract_first_match(message, patterns, cast=None, default=None):
+    for pattern in patterns:
+        match = re.search(pattern, message or '', re.IGNORECASE)
+        if not match:
+            continue
+        value = match.group(1).strip()
+        if cast is None:
+            return value
+        try:
+            return cast(value)
+        except (TypeError, ValueError):
+            continue
+    return default
+
+
+def _extract_marked_value(message, labels):
+    for label in labels:
+        match = re.search(rf'{label}\s*[：:]\s*([^\n]+)', message or '', re.IGNORECASE)
+        if match:
+            return match.group(1).strip().strip('，。；;')
+    return ''
+
+
+def _extract_course_title(message):
+    quoted = _extract_quoted_segments(message)
+    explicit = _extract_first_match(message, [
+        r'课程[《“"]([^》”"\n]+)[》”"]',
+        r'视频[《“"]([^》”"\n]+)[》”"]',
+        r'教程[《“"]([^》”"\n]+)[》”"]',
+        r'(?:添加|新建|创建|更新|修改|绑定|关联)(?:一个)?(?:手动)?课程\s*[：: ]*\s*[《“"]?([^\n，。；;]+)',
+        r'(?:给|把)\s*[《“"]?([^\n，。；;]+?)\s*[》”"]?(?:这门)?课程'
+    ])
+    if explicit:
+        return explicit.strip('《》“”" ')
+    return quoted[0] if quoted else ''
+
+
+def _extract_book_title(message):
+    quoted = _extract_quoted_segments(message)
+    explicit = _extract_first_match(message, [
+        r'书籍[《“"]([^》”"\n]+)[》”"]',
+        r'教材[《“"]([^》”"\n]+)[》”"]',
+        r'书[《“"]([^》”"\n]+)[》”"]',
+        r'(?:绑定|关联|创建|添加)(?:一本)?(?:书籍|教材|书)\s*[：: ]*\s*[《“"]?([^\n，。；;]+)'
+    ])
+    if explicit:
+        return explicit.strip('《》“”" ')
+    return quoted[1] if len(quoted) > 1 else ''
+
+
+def _extract_note_title(message):
+    explicit = _extract_first_match(message, [
+        r'笔记[《“"]([^》”"\n]+)[》”"]',
+        r'(?:记录|添加|新建)(?:一条)?笔记\s*[：: ]*\s*[《“"]?([^\n，。；;]+)'
+    ])
+    if explicit:
+        return explicit.strip('《》“”" ')
+    quoted = _extract_quoted_segments(message)
+    return quoted[0] if quoted else ''
+
+
+def _merge_agent_actions(primary_actions, secondary_actions):
+    merged = []
+    seen = set()
+    for source in (primary_actions or [], secondary_actions or []):
+        for action in source:
+            if not isinstance(action, dict):
+                continue
+            try:
+                signature = json.dumps(action, ensure_ascii=False, sort_keys=True)
+            except TypeError:
+                continue
+            if signature in seen:
+                continue
+            seen.add(signature)
+            merged.append(action)
+    order = {
+        'create_video': 10,
+        'create_course': 20,
+        'update_course_progress': 30,
+        'bind_course_book': 40,
+        'create_note': 50,
+        'create_wrong_book_entry': 60,
+        'create_study_plan': 70,
+        'start_pomodoro': 80
+    }
+    return sorted(merged, key=lambda item: order.get(item.get('type'), 999))
+
+
+def _infer_actions_from_message(message):
+    message = (message or '').strip()
+    if not message:
+        return {'reply': '', 'actions': []}
+
+    actions = []
+    lowered = message.lower()
+    course_title = _extract_course_title(message)
+    book_title = _extract_book_title(message)
+    note_title = _extract_note_title(message)
+    video_url = _extract_first_url(message)
+
+    total_pages = _extract_first_match(message, [
+        r'总页数\s*(\d+)',
+        r'共\s*(\d+)\s*页',
+        r'全书\s*(\d+)\s*页'
+    ], int, 0)
+    completed_pages = _extract_first_match(message, [
+        r'当前完成\s*(\d+)',
+        r'已完成\s*(\d+)',
+        r'完成到第?\s*(\d+)',
+        r'看到第?\s*(\d+)',
+        r'学到第?\s*(\d+)'
+    ], int, 0)
+    duration_days = _extract_first_match(message, [
+        r'(\d+)\s*天',
+        r'(\d+)\s*日'
+    ], int, 30)
+    daily_hours = _extract_first_match(message, [
+        r'每天\s*(\d+(?:\.\d+)?)\s*小时',
+        r'每日\s*(\d+(?:\.\d+)?)\s*小时'
+    ], float, 2.0)
+    pomodoro_duration = _extract_first_match(message, [
+        r'(\d+)\s*分钟',
+        r'番茄钟\s*(\d+)',
+        r'专注\s*(\d+)'
+    ], int, 25)
+
+    if (
+        video_url and
+        any(keyword in message for keyword in ['添加', '新增', '导入', '保存', '加入', '创建']) and
+        any(keyword in lowered for keyword in ['视频', 'b站', 'bilibili', 'youtube', '链接', 'url', '课程'])
+    ):
+        actions.append({
+            'type': 'create_video',
+            'url': video_url
+        })
+
+    if any(keyword in message for keyword in ['添加课程', '新增课程', '创建课程', '新建课程', '手动课程']) and course_title:
+        actions.append({
+            'type': 'create_course',
+            'title': course_title,
+            'description': message[:160],
+            'total_pages': total_pages,
+            'completed_pages': completed_pages
+        })
+
+    if any(keyword in message for keyword in ['更新进度', '同步进度', '完成到', '看到第', '学到第', '已完成']) and course_title:
+        actions.append({
+            'type': 'update_course_progress',
+            'course_title': course_title,
+            'total_pages': total_pages or None,
+            'completed_pages': completed_pages or None
+        })
+
+    if any(keyword in message for keyword in ['绑定书', '绑定书籍', '关联书籍', '关联教材', '视频绑定书籍', '课程绑定书籍']):
+        action = {
+            'type': 'bind_course_book',
+            'course_title': course_title or None,
+            'book_title': book_title or None,
+            'book_author': _extract_marked_value(message, ['作者', 'author']) or None,
+            'book_total_pages': _extract_first_match(message, [
+                r'书籍总页数\s*(\d+)',
+                r'教材总页数\s*(\d+)',
+                r'全书\s*(\d+)\s*页'
+            ], int, None)
+        }
+        if action.get('course_title') or action.get('book_title'):
+            actions.append(action)
+
+    if any(keyword in message for keyword in ['添加笔记', '记录笔记', '新建笔记', '记一条笔记']):
+        content = _extract_marked_value(message, ['内容', '笔记内容', '正文'])
+        if not content and '\n' in message:
+            content = message.split('\n', 1)[1].strip()
+        if not content:
+            content = message
+        actions.append({
+            'type': 'create_note',
+            'title': note_title or (course_title and f'{course_title}笔记') or '学习笔记',
+            'content': content[:4000],
+            'course_title': course_title or None,
+            'keywords': _extract_marked_value(message, ['关键词', '标签'])
+        })
+
+    if any(keyword in message for keyword in ['错题本', '加入错题', '记录错题', '添加错题', '新增错题']):
+        question_text = _extract_marked_value(message, ['题目', '问题'])
+        wrong_answer = _extract_marked_value(message, ['错误答案', '错因答案'])
+        correct_answer = _extract_marked_value(message, ['正确答案', '答案'])
+        knowledge_point = _extract_marked_value(message, ['知识点'])
+        error_reason = _extract_marked_value(message, ['原因', '错误原因'])
+        actions.append({
+            'type': 'create_wrong_book_entry',
+            'title': _extract_marked_value(message, ['错题标题', '标题']) or note_title or '新的错题记录',
+            'course_name': course_title or _extract_marked_value(message, ['课程', '课程名']),
+            'question_text': question_text,
+            'wrong_answer': wrong_answer,
+            'correct_answer': correct_answer,
+            'knowledge_point': knowledge_point,
+            'error_reason': error_reason,
+            'mastery_level': _extract_first_match(message, [r'掌握度\s*(\d+)'], int, 40)
+        })
+
+    if any(keyword in message for keyword in ['学习计划', '学习规划', '冲刺计划', '复习计划', '路线图']) and (
+        any(keyword in message for keyword in ['天', '日', '周', '冲刺', '每天']) or course_title
+    ):
+        plan_title = _extract_marked_value(message, ['计划标题', '标题']) or (
+            f'{course_title}学习计划' if course_title else '智能学习计划'
+        )
+        actions.append({
+            'type': 'create_study_plan',
+            'title': plan_title,
+            'description': message[:240],
+            'duration_days': duration_days,
+            'daily_hours': daily_hours
+        })
+
+    if any(keyword in message for keyword in ['番茄钟', '专注', '开始计时', '开启计时']) and any(
+        keyword in message for keyword in ['开始', '启动', '开启', '打开']
+    ):
+        actions.append({
+            'type': 'start_pomodoro',
+            'task_name': course_title or note_title or _extract_marked_value(message, ['任务', '任务名']) or '专注学习',
+            'duration': pomodoro_duration
+        })
+
+    reply = f'已识别 {len(actions)} 个可执行动作。' if actions else ''
+    return {'reply': reply, 'actions': actions[:5]}
+
+
 @ai_bp.route('/')
 @login_required
 def index():
@@ -377,7 +752,20 @@ def index():
     """, (current_user.id,))
     courses = cursor.fetchall()
     cursor.close()
-    return render_template('ai/index.html', conversations=conversations, courses=courses)
+    model_options = []
+    for key, cfg in getattr(Config, 'AI_MODELS', {}).items():
+        model_options.append({
+            'key': key,
+            'label': cfg.get('model') or key
+        })
+    return render_template(
+        'ai/index.html',
+        conversations=conversations,
+        courses=courses,
+        model_options=model_options,
+        default_model=Config.AI_MODEL,
+        default_vision_model=Config.AI_VISION_MODEL
+    )
 
 
 @ai_bp.route('/ask', methods=['GET', 'POST'])
@@ -396,13 +784,17 @@ def ask():
             return jsonify({'success': False, 'message': '参数错误'}), 400
 
         ai_service = AIService(model_key=model_key)
+        question_text = question
+        request_context = context
+        request_video_id = video_id
+        request_note_id = note_id
 
         def generate():
             try:
                 full_answer = []
                 yield f"data: {json.dumps({'status': 'started', 'done': False}, ensure_ascii=False)}\n\n"
 
-                for chunk in ai_service.ask_question_stream(question, context):
+                for chunk in ai_service.ask_question_stream(question_text, request_context):
                     if hasattr(chunk, 'choices') and chunk.choices:
                         delta = chunk.choices[0].delta
                         if hasattr(delta, 'content') and delta.content:
@@ -411,12 +803,12 @@ def ask():
                             yield f"data: {json.dumps({'content': content, 'done': False}, ensure_ascii=False)}\n\n"
 
                 answer = ''.join(full_answer)
-                conversation_id = _save_conversation(user_id, question, answer, video_id, note_id, context)
+                conversation_id = _save_conversation(user_id, question_text, answer, request_video_id, request_note_id, request_context)
                 yield f"data: {json.dumps({'done': True, 'conversation_id': conversation_id}, ensure_ascii=False)}\n\n"
             except Exception as exc:
                 yield f"data: {json.dumps({'error': str(exc), 'done': True}, ensure_ascii=False)}\n\n"
 
-        return Response(generate(), mimetype='text/event-stream')
+        return Response(stream_with_context(generate()), mimetype='text/event-stream')
 
     data = request.get_json() or {}
     question = data.get('question', '').strip()
@@ -424,13 +816,16 @@ def ask():
     note_id = data.get('note_id')
     context = data.get('context', '')
     model_key = data.get('model') or data.get('model_key')
+    attachments = data.get('attachments') or []
+    if attachments and not model_key:
+        model_key = Config.AI_VISION_MODEL
 
     if not question:
         return jsonify({'success': False, 'message': '请输入问题'}), 400
 
     ai_service = AIService(model_key=model_key)
     try:
-        answer = ai_service.ask_question(question, context)
+        answer = ai_service.ask_question(question, context, attachments=attachments)
         conversation_id = _save_conversation(current_user.id, question, answer, video_id, note_id, context)
         return jsonify({'success': True, 'answer': answer, 'conversation_id': conversation_id})
     except Exception as exc:
@@ -588,19 +983,10 @@ def agent():
         return jsonify({'success': False, 'message': f'Agent 规划失败: {exc}'}), 500
 
     heuristic_plan = _infer_actions_from_message(message)
-    if heuristic_plan.get('actions'):
-        if not planned.get('actions'):
-            planned = heuristic_plan
-        else:
-            existing_action_types = {
-                action.get('type')
-                for action in planned.get('actions', [])
-                if isinstance(action, dict)
-            }
-            for action in heuristic_plan.get('actions', []):
-                action_type = action.get('type')
-                if action_type == 'create_video' and action_type not in existing_action_types:
-                    planned.setdefault('actions', []).insert(0, action)
+    planned = {
+        'reply': (planned.get('reply') or heuristic_plan.get('reply') or '').strip(),
+        'actions': _merge_agent_actions(planned.get('actions', []), heuristic_plan.get('actions', []))
+    }
 
     db = get_db()
     cursor = db.cursor()
@@ -698,6 +1084,131 @@ def agent():
                         f"{updated_course.get('course_total_pages') or 0}"
                     ),
                     'course_id': updated_course['id']
+                })
+
+            elif action_type == 'bind_course_book':
+                course = _find_course(
+                    cursor,
+                    current_user.id,
+                    course_id=action.get('course_id'),
+                    course_title=action.get('course_title')
+                )
+                if not course:
+                    executed.append({
+                        'type': action_type,
+                        'status': 'failed',
+                        'message': '未找到要绑定书籍的课程'
+                    })
+                    continue
+
+                book = _find_book(
+                    cursor,
+                    current_user.id,
+                    book_id=action.get('book_id'),
+                    book_title=action.get('book_title')
+                )
+                if not book:
+                    book_title = (action.get('book_title') or '').strip()
+                    if not book_title:
+                        executed.append({
+                            'type': action_type,
+                            'status': 'failed',
+                            'message': '缺少书籍名称'
+                        })
+                        continue
+                    book_id = _create_book(
+                        cursor,
+                        current_user.id,
+                        title=book_title,
+                        author=(action.get('book_author') or '').strip(),
+                        total_pages=action.get('book_total_pages', 0),
+                        description=(action.get('description') or '').strip()
+                    )
+                    book = {'id': book_id, 'title': book_title}
+
+                _bind_course_book(cursor, current_user.id, course['id'], book['id'])
+                executed.append({
+                    'type': action_type,
+                    'status': 'success',
+                    'message': f"已将课程《{course['title']}》绑定到书籍《{book['title']}》",
+                    'course_id': course['id'],
+                    'book_id': book['id']
+                })
+
+            elif action_type == 'create_note':
+                note_title = (action.get('title') or '').strip() or '学习笔记'
+                note_content = (action.get('content') or '').strip()
+                if not note_content:
+                    executed.append({
+                        'type': action_type,
+                        'status': 'failed',
+                        'message': '缺少笔记内容'
+                    })
+                    continue
+
+                course = None
+                if action.get('course_id') or action.get('course_title'):
+                    course = _find_course(
+                        cursor,
+                        current_user.id,
+                        course_id=action.get('course_id'),
+                        course_title=action.get('course_title')
+                    )
+                note_id = _create_note(
+                    cursor,
+                    current_user.id,
+                    title=note_title,
+                    content=note_content,
+                    video_id=course['id'] if course else None,
+                    keywords=(action.get('keywords') or '').strip()
+                )
+                executed.append({
+                    'type': action_type,
+                    'status': 'success',
+                    'message': f'已添加笔记《{note_title}》',
+                    'note_id': note_id
+                })
+
+            elif action_type == 'create_wrong_book_entry':
+                entry_title = (action.get('title') or '').strip() or '新的错题记录'
+                entry_id, next_review_date = _create_wrong_book_entry(
+                    cursor,
+                    current_user.id,
+                    title=entry_title,
+                    course_name=(action.get('course_name') or '').strip(),
+                    question_text=(action.get('question_text') or '').strip(),
+                    wrong_answer=(action.get('wrong_answer') or '').strip(),
+                    correct_answer=(action.get('correct_answer') or '').strip(),
+                    knowledge_point=(action.get('knowledge_point') or '').strip(),
+                    error_reason=(action.get('error_reason') or '').strip(),
+                    mastery_level=action.get('mastery_level', 40)
+                )
+                executed.append({
+                    'type': action_type,
+                    'status': 'success',
+                    'message': f'已加入错题本《{entry_title}》，下次复盘日期 {next_review_date}',
+                    'entry_id': entry_id
+                })
+
+            elif action_type == 'start_pomodoro':
+                pomodoro_result = _start_pomodoro(
+                    db,
+                    current_user.id,
+                    task_name=(action.get('task_name') or '').strip(),
+                    duration=action.get('duration', 25)
+                )
+                if not pomodoro_result.get('success'):
+                    executed.append({
+                        'type': action_type,
+                        'status': 'failed',
+                        'message': pomodoro_result.get('message') or '番茄钟启动失败'
+                    })
+                    continue
+                executed.append({
+                    'type': action_type,
+                    'status': 'success',
+                    'message': f"已启动 {pomodoro_result.get('duration', 25)} 分钟番茄钟：{pomodoro_result.get('task_name') or '专注学习'}",
+                    'session_id': pomodoro_result.get('session_id')
                 })
 
             elif action_type == 'create_study_plan':

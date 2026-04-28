@@ -1,9 +1,10 @@
-"""
-视频管理路由
+﻿"""
+瑙嗛绠＄悊璺敱
 """
 import json
-from flask import Blueprint, Response, render_template, request, jsonify, flash, redirect, url_for
+from flask import Blueprint, Response, render_template, request, jsonify, flash, redirect, url_for, stream_with_context
 from flask_login import login_required, current_user
+from config import Config
 from services.video_service import VideoService
 from services.favorite_service import toggle_video_favorite
 from services.video_progress_service import VideoProgressService
@@ -14,8 +15,50 @@ from .utils import get_db, is_admin
 from services.tag_service import TagService
 import uuid
 import re
+import requests
 
 video_bp = Blueprint('video', __name__)
+
+
+def _build_stream_proxy_response(stream_info):
+    if not stream_info or not stream_info.get('source_url'):
+        return jsonify({'success': False, 'error': '无法获取可播放的视频流'}), 500
+
+    upstream_headers = dict(stream_info.get('headers') or {})
+    range_header = request.headers.get('Range')
+    if range_header:
+        upstream_headers['Range'] = range_header
+
+    upstream = requests.get(
+        stream_info['source_url'],
+        headers=upstream_headers,
+        stream=True,
+        timeout=20
+    )
+
+    response_headers = {}
+    for key in ('Content-Type', 'Content-Length', 'Content-Range', 'Accept-Ranges', 'Cache-Control', 'ETag', 'Last-Modified'):
+        value = upstream.headers.get(key)
+        if value:
+            response_headers[key] = value
+
+    response_headers.setdefault('Content-Type', stream_info.get('content_type') or 'video/mp4')
+    response_headers.setdefault('Accept-Ranges', 'bytes')
+
+    def generate():
+        try:
+            for chunk in upstream.iter_content(chunk_size=1024 * 256):
+                if chunk:
+                    yield chunk
+        finally:
+            upstream.close()
+
+    return Response(
+        stream_with_context(generate()),
+        status=upstream.status_code,
+        headers=response_headers,
+        direct_passthrough=True
+    )
 
 @video_bp.route('/')
 @login_required
@@ -24,11 +67,13 @@ def index():
     page = request.args.get('page', 1, type=int)
     platform = request.args.get('platform', '')
     search = request.args.get('search', '')
+    per_page = Config.ITEMS_PER_PAGE
+    offset = max(page - 1, 0) * per_page
     
     db = get_db()
     cursor = db.cursor()
     
-    # 构建查询（admin可查看所有人的视频）
+    # 鏋勫缓鏌ヨ锛坅dmin鍙煡鐪嬫墍鏈変汉鐨勮棰戯級
     if is_admin():
         query = "SELECT * FROM videos WHERE status = 'active'"
         params = []
@@ -45,33 +90,48 @@ def index():
         search_term = f"%{search}%"
         params.extend([search_term, search_term])
     
-    query += " ORDER BY created_at DESC"
-    
-    cursor.execute(query, params)
+    count_query = query.replace("SELECT *", "SELECT COUNT(*) AS count", 1)
+    cursor.execute(count_query, params)
+    total_count = cursor.fetchone()['count']
+
+    query += " ORDER BY created_at DESC LIMIT %s OFFSET %s"
+    paged_params = [*params, per_page, offset]
+
+    cursor.execute(query, paged_params)
     videos = cursor.fetchall()
     cursor.close()
-    
-    return render_template('video/list.html', videos=videos, platform=platform, search=search)
+
+    total_pages = max((total_count + per_page - 1) // per_page, 1)
+
+    return render_template(
+        'video/list.html',
+        videos=videos,
+        platform=platform,
+        search=search,
+        page=page,
+        total_pages=total_pages,
+        total_count=total_count
+    )
 
 @video_bp.route('/add', methods=['GET', 'POST'])
 @login_required
 def add():
-    """添加视频"""
+    """娣诲姞瑙嗛"""
     if request.method == 'POST':
         url = request.form.get('url', '').strip()
         auto_download = request.form.get('auto_download') == 'on'
         
-        # URL验证
+        # URL楠岃瘉
         if not url:
-            flash('❌ 请输入视频URL!', 'danger')
+            flash('请输入视频 URL', 'danger')
             return render_template('video/add.html')
         
-        # 验证URL格式
+        # 楠岃瘉URL鏍煎紡
         if not re.match(r'^https?://', url):
-            flash('❌ URL格式不正确! 必须以 http:// 或 https:// 开头', 'danger')
+            flash('URL 格式不正确，必须以 http:// 或 https:// 开头', 'danger')
             return render_template('video/add.html')
         
-        # 检测平台
+        # 妫€娴嬪钩鍙?
         platform = 'unknown'
         is_bilibili = False
         
@@ -79,23 +139,23 @@ def add():
             platform = 'Bilibili'
             is_bilibili = True
             if '/video/' not in url and 'b23.tv' not in url:
-                flash('❌ B站视频链接格式不正确! 请确保URL包含 /video/ 路径', 'danger')
+                flash('B 站链接格式不正确，请确认链接包含 /video/ 路径', 'danger')
                 return render_template('video/add.html')
         elif 'youtube.com' in url or 'youtu.be' in url:
             platform = 'YouTube'
         elif 'douyin.com' in url:
-            platform = '抖音'
+            platform = '鎶栭煶'
         elif 'iqiyi.com' in url:
             platform = '爱奇艺'
         elif 'youku.com' in url:
-            platform = '优酷'
+            platform = '浼橀叿'
         elif 'qq.com' in url or 'v.qq.com' in url:
-            platform = '腾讯视频'
+            platform = '鑵捐瑙嗛'
         
         db = get_db()
         
         try:
-            # B站特殊处理：提取分P信息
+            # B绔欑壒娈婂鐞嗭細鎻愬彇鍒哖淇℃伅
             if is_bilibili:
                 from config import Config
                 bilibili_service = BilibiliService(db)
@@ -105,10 +165,10 @@ def add():
                 )
                 
                 if not video_info:
-                    flash(f'❌ 无法提取B站视频信息! 请检查URL是否正确', 'danger')
+                    flash('无法提取 B 站视频信息，请检查链接是否有效', 'danger')
                     return render_template('video/add.html')
                 
-                # 检查是否已存在
+                # 妫€鏌ユ槸鍚﹀凡瀛樺湪
                 cursor = db.cursor()
                 cursor.execute("SELECT id FROM videos WHERE url = %s AND user_id = %s AND status = 'active'", 
                               (url, current_user.id))
@@ -116,30 +176,30 @@ def add():
                 cursor.close()
                 
                 if existing:
-                    flash(f'⚠️ 这个视频已经添加过了!', 'warning')
+                    flash('这个视频已经添加过了', 'warning')
                     return redirect(url_for('video.detail', video_id=existing['id']))
                 
-                # 保存B站视频及分P信息
+                # 淇濆瓨B绔欒棰戝強鍒哖淇℃伅
                 video_id = bilibili_service.save_bilibili_video_with_episodes(current_user.id, video_info)
                 
                 if video_info['is_series']:
-                    flash(f'✅ B站视频添加成功! 共{video_info["total_episodes"]}个分P已自动识别', 'success')
+                    flash(f'B 站视频添加成功，已识别 {video_info["total_episodes"]} 个分集', 'success')
                 else:
-                    flash(f'✅ B站视频添加成功!', 'success')
+                    flash('B 站视频添加成功', 'success')
                 
                 return redirect(url_for('video.detail', video_id=video_id))
             
-            # 其他平台处理 - 简化处理，直接保存URL
+            # 鍏朵粬骞冲彴澶勭悊 - 绠€鍖栧鐞嗭紝鐩存帴淇濆瓨URL
             video_service = VideoService(db)
             
-            # 尝试提取视频信息
+            # 灏濊瘯鎻愬彇瑙嗛淇℃伅
             video_info = video_service.extract_video_info(url)
             
-            # 如果无法提取，使用URL作为标题
+            # 濡傛灉鏃犳硶鎻愬彇锛屼娇鐢║RL浣滀负鏍囬
             if not video_info:
-                print(f"⚠️ 无法通过yt-dlp提取信息，使用简化模式保存")
+                print("无法通过 yt-dlp 提取信息，改用简化模式保存")
                 video_info = {
-                    'title': f'{platform}视频 - {url.split("/")[-1][:50]}',
+                    'title': f'{platform}瑙嗛 - {url.split("/")[-1][:50]}',
                     'description': '',
                     'url': url,
                     'platform': platform,
@@ -147,7 +207,7 @@ def add():
                     'thumbnail': '',
                 }
             
-            # 检查视频是否已存在
+            # 妫€鏌ヨ棰戞槸鍚﹀凡瀛樺湪
             db = get_db()
             cursor = db.cursor()
             cursor.execute("SELECT id FROM videos WHERE url = %s AND user_id = %s AND status = 'active'", 
@@ -156,34 +216,34 @@ def add():
             cursor.close()
             
             if existing:
-                flash(f'⚠️ 这个视频已经添加过了! 请勿重复添加', 'warning')
+                flash('这个视频已经添加过了，请勿重复添加', 'warning')
                 return redirect(url_for('video.detail', video_id=existing['id']))
             
-            # 保存到数据库
+            # 淇濆瓨鍒版暟鎹簱
             video_id = video_service.save_video(current_user.id, video_info)
             
-            # 如果选择自动下载
+            # 濡傛灉閫夋嫨鑷姩涓嬭浇
             if auto_download:
                 try:
                     video_service.download_video(video_id, url)
-                    flash(f'✅ {platform} 视频添加成功! 正在后台下载...', 'success')
+                    flash(f'{platform} 视频添加成功，正在后台下载', 'success')
                 except Exception as download_err:
-                    flash(f'✅ {platform} 视频添加成功! (下载失败: {str(download_err)})', 'warning')
+                    flash(f'{platform} 视频添加成功，但下载失败: {download_err}', 'warning')
             else:
-                flash(f'✅ {platform} 视频添加成功! 可直接在线播放', 'success')
+                flash(f'{platform} 视频添加成功，可直接在线播放', 'success')
             
             return redirect(url_for('video.detail', video_id=video_id))
             
         except Exception as e:
             error_msg = str(e)
             
-            # 更友好的错误提示
+            # 鏇村弸濂界殑閿欒鎻愮ず
             if 'extract_video_info' in error_msg or 'video_info' in error_msg:
-                flash(f'❌ 提取 {platform} 视频信息失败! 错误: {error_msg}\n建议:\n1. 检查URL是否完整\n2. 确认视频是公开可访问的\n3. 尝试其他视频链接', 'danger')
+                flash(f'鉂?鎻愬彇 {platform} 瑙嗛淇℃伅澶辫触! 閿欒: {error_msg}\n寤鸿:\n1. 妫€鏌RL鏄惁瀹屾暣\n2. 纭瑙嗛鏄叕寮€鍙闂殑\n3. 灏濊瘯鍏朵粬瑙嗛閾炬帴', 'danger')
             elif 'save_video' in error_msg or 'database' in error_msg.lower():
-                flash(f'❌ 保存视频到数据库失败! 错误: {error_msg}', 'danger')
+                flash(f'鉂?淇濆瓨瑙嗛鍒版暟鎹簱澶辫触! 閿欒: {error_msg}', 'danger')
             else:
-                flash(f'❌ 添加 {platform} 视频失败! 错误: {error_msg}', 'danger')
+                flash(f'鉂?娣诲姞 {platform} 瑙嗛澶辫触! 閿欒: {error_msg}', 'danger')
             
             return render_template('video/add.html')
     
@@ -193,7 +253,7 @@ def add():
 @video_bp.route('/manual-course', methods=['GET', 'POST'])
 @login_required
 def manual_course():
-    """手动添加课程。"""
+    """手动添加课程"""
     if request.method == 'POST':
         title = request.form.get('title', '').strip()
         description = request.form.get('description', '').strip()
@@ -237,7 +297,7 @@ def manual_course():
             return redirect(url_for('video.detail', video_id=cursor.lastrowid))
         except Exception as e:
             db.rollback()
-            flash(f'添加课程失败: {e}', 'danger')
+            flash(f'娣诲姞璇剧▼澶辫触: {e}', 'danger')
         finally:
             cursor.close()
 
@@ -246,12 +306,12 @@ def manual_course():
 @video_bp.route('/play/<int:video_id>')
 @login_required
 def get_play_url(video_id):
-    """获取视频真实播放地址(用于本地播放器)"""
+    """鑾峰彇瑙嗛鐪熷疄鎾斁鍦板潃(鐢ㄤ簬鏈湴鎾斁鍣?"""
     try:
         db = get_db()
         cursor = db.cursor()
         
-        # 获取视频信息
+        # 鑾峰彇瑙嗛淇℃伅
         cursor.execute("SELECT url, platform FROM videos WHERE id = %s AND status = 'active'", (video_id,))
         video = cursor.fetchone()
         cursor.close()
@@ -259,28 +319,31 @@ def get_play_url(video_id):
         if not video:
             return jsonify({'success': False, 'error': '视频不存在'}), 404
         
-        # B站视频使用专用服务获取真实播放地址
+        # B绔欒棰戜娇鐢ㄤ笓鐢ㄦ湇鍔¤幏鍙栫湡瀹炴挱鏀惧湴鍧€
         platform = (video.get('platform') or '').lower()
-        if platform and ('bilibili' in platform or '站' in platform):
+        if platform and ('bilibili' in platform):
             bilibili_service = BilibiliService(db)
-            play_url = bilibili_service.get_bilibili_play_url(video['url'])
-            
-            if play_url:
+            stream_info = bilibili_service.get_bilibili_stream_info(video['url'])
+
+            if stream_info:
                 return jsonify({
                     'success': True,
-                    'url': play_url,
+                    'url': url_for('video.stream_video_proxy', video_id=video_id),
                     'platform': 'bilibili',
-                    'type': 'local'  # 本地播放器
+                    'type': 'local',
+                    'player': 'html5',
+                    'ext': stream_info.get('ext'),
+                    'quality': stream_info.get('quality')
                 })
             else:
-                return jsonify({'success': False, 'error': '无法获取B站播放地址'}), 500
+                return jsonify({'success': False, 'error': '无法获取 B 站播放地址'}), 500
         
-        # 其他平台返回原始URL(使用解析接口)
+        # 鍏朵粬骞冲彴杩斿洖鍘熷URL(浣跨敤瑙ｆ瀽鎺ュ彛)
         return jsonify({
             'success': True,
             'url': video['url'],
             'platform': video['platform'],
-            'type': 'parser'  # 解析接口
+            'type': 'parser'  # 瑙ｆ瀽鎺ュ彛
         })
         
     except Exception as e:
@@ -289,12 +352,12 @@ def get_play_url(video_id):
 @video_bp.route('/episode/<int:episode_id>/play')
 @login_required
 def get_episode_play_url(episode_id):
-    """获取剧集真实播放地址"""
+    """鑾峰彇鍓ч泦鐪熷疄鎾斁鍦板潃"""
     try:
         db = get_db()
         cursor = db.cursor()
         
-        # 获取剧集信息
+        # 鑾峰彇鍓ч泦淇℃伅
         cursor.execute("""
             SELECT e.url, e.episode_number, v.platform 
             FROM video_episodes e
@@ -305,26 +368,29 @@ def get_episode_play_url(episode_id):
         cursor.close()
         
         if not episode:
-            return jsonify({'success': False, 'error': '剧集不存在'}), 404
+            return jsonify({'success': False, 'error': '分集不存在'}), 404
         
-        # B站剧集使用专用服务获取真实播放地址
+        # B绔欏墽闆嗕娇鐢ㄤ笓鐢ㄦ湇鍔¤幏鍙栫湡瀹炴挱鏀惧湴鍧€
         platform = (episode.get('platform') or '').lower()
-        if platform and ('bilibili' in platform or '站' in platform):
+        if platform and ('bilibili' in platform):
             bilibili_service = BilibiliService(db)
-            play_url = bilibili_service.get_bilibili_play_url(episode['url'])
-            
-            if play_url:
+            stream_info = bilibili_service.get_bilibili_stream_info(episode['url'])
+
+            if stream_info:
                 return jsonify({
                     'success': True,
-                    'url': play_url,
+                    'url': url_for('video.stream_episode_proxy', episode_id=episode_id),
                     'episode_number': episode['episode_number'],
                     'platform': 'bilibili',
-                    'type': 'local'
+                    'type': 'local',
+                    'player': 'html5',
+                    'ext': stream_info.get('ext'),
+                    'quality': stream_info.get('quality')
                 })
             else:
-                return jsonify({'success': False, 'error': f'无法获取第{episode["episode_number"]}集播放地址'}), 500
+                return jsonify({'success': False, 'error': f'无法获取第 {episode["episode_number"]} 集播放地址'}), 500
         
-        # 其他平台返回原始URL
+        # 鍏朵粬骞冲彴杩斿洖鍘熷URL
         return jsonify({
             'success': True,
             'url': episode['url'],
@@ -336,6 +402,59 @@ def get_episode_play_url(episode_id):
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
 
+
+@video_bp.route('/stream/<int:video_id>')
+@login_required
+def stream_video_proxy(video_id):
+    db = get_db()
+    cursor = db.cursor()
+    try:
+        cursor.execute("""
+            SELECT url, platform, user_id
+            FROM videos
+            WHERE id = %s AND status = 'active'
+        """, (video_id,))
+        video = cursor.fetchone()
+    finally:
+        cursor.close()
+
+    if not video or (video['user_id'] != current_user.id and not is_admin()):
+        return jsonify({'success': False, 'error': '视频不存在'}), 404
+
+    platform = (video.get('platform') or '').lower()
+    if not (platform and ('bilibili' in platform)):
+        return jsonify({'success': False, 'error': '当前仅支持 B 站本地代理播放'}), 400
+
+    stream_info = BilibiliService(db).get_bilibili_stream_info(video['url'])
+    return _build_stream_proxy_response(stream_info)
+
+
+@video_bp.route('/episode/<int:episode_id>/stream')
+@login_required
+def stream_episode_proxy(episode_id):
+    db = get_db()
+    cursor = db.cursor()
+    try:
+        cursor.execute("""
+            SELECT e.url, v.platform, v.user_id
+            FROM video_episodes e
+            JOIN videos v ON e.video_id = v.id
+            WHERE e.id = %s AND v.status = 'active'
+        """, (episode_id,))
+        episode = cursor.fetchone()
+    finally:
+        cursor.close()
+
+    if not episode or (episode['user_id'] != current_user.id and not is_admin()):
+        return jsonify({'success': False, 'error': '分集不存在'}), 404
+
+    platform = (episode.get('platform') or '').lower()
+    if not (platform and ('bilibili' in platform)):
+        return jsonify({'success': False, 'error': '当前仅支持 B 站本地代理播放'}), 400
+
+    stream_info = BilibiliService(db).get_bilibili_stream_info(episode['url'])
+    return _build_stream_proxy_response(stream_info)
+
 @video_bp.route('/<int:video_id>', methods=['GET'])
 @login_required
 def detail(video_id):
@@ -344,8 +463,8 @@ def detail(video_id):
     cursor = db.cursor()
     progress_service = VideoProgressService(db)
     
-    # 获取视频信息
-    # 管理员可查看任意视频，普通用户仅可查看自己的
+    # 鑾峰彇瑙嗛淇℃伅
+    # 绠＄悊鍛樺彲鏌ョ湅浠绘剰瑙嗛锛屾櫘閫氱敤鎴蜂粎鍙煡鐪嬭嚜宸辩殑
     if is_admin():
         cursor.execute("""
             SELECT v.*, u.username, u.nickname,
@@ -373,7 +492,7 @@ def detail(video_id):
         flash('视频不存在', 'danger')
         return redirect(url_for('video.index'))
     
-    # 获取视频标签
+    # 鑾峰彇瑙嗛鏍囩
     cursor.execute("""
         SELECT t.* FROM tags t
         JOIN video_tags vt ON t.id = vt.tag_id
@@ -390,8 +509,8 @@ def detail(video_id):
     """, (current_user.id,))
     books = cursor.fetchall()
     
-    # 获取相关笔记
-    # 管理员查看详情时，笔记仅显示其本人笔记，避免越权
+    # 鑾峰彇鐩稿叧绗旇
+    # 绠＄悊鍛樻煡鐪嬭鎯呮椂锛岀瑪璁颁粎鏄剧ず鍏舵湰浜虹瑪璁帮紝閬垮厤瓒婃潈
     cursor.execute("""
         SELECT * FROM notes
         WHERE video_id = %s AND user_id = %s
@@ -399,15 +518,15 @@ def detail(video_id):
     """, (video_id, current_user.id))
     notes = cursor.fetchall()
     
-    # 获取播放进度
+    # 鑾峰彇鎾斁杩涘害
     progress = progress_service.get_progress(current_user.id, video_id)
     
-    # 获取剧集列表(如果是系列视频)
+    # 鑾峰彇鍓ч泦鍒楄〃(濡傛灉鏄郴鍒楄棰?
     episodes = []
     if video.get('is_series'):
         episodes = progress_service.get_episode_list(video_id)
     
-    # 增加浏览次数
+    # 澧炲姞娴忚娆℃暟
     if video['user_id'] != current_user.id:
         cursor.execute("""
             UPDATE videos 
@@ -418,9 +537,9 @@ def detail(video_id):
     
     cursor.close()
     
-    # 辅助函数
+    # 杈呭姪鍑芥暟
     def format_duration(seconds):
-        return progress_service.format_duration(seconds) if seconds else "未知"
+        return progress_service.format_duration(seconds) if seconds else "鏈煡"
     
     template_name = 'video/manual_detail.html' if video.get('is_manual_course') else 'video/detail.html'
     return render_template(template_name,
@@ -436,7 +555,7 @@ def detail(video_id):
 @video_bp.route('/<int:video_id>/course-progress', methods=['POST'])
 @login_required
 def update_course_progress(video_id):
-    """手动更新课程页数进度。"""
+    """手动更新课程页数进度"""
     data = request.get_json() or {}
     total_pages = data.get('total_pages')
     completed_pages = data.get('completed_pages')
@@ -490,7 +609,7 @@ def update_course_progress(video_id):
 @video_bp.route('/<int:video_id>/bind-book', methods=['POST'])
 @login_required
 def bind_book(video_id):
-    """为视频绑定已有书籍，或创建新书籍后绑定。"""
+    """为视频绑定已有书籍，或创建新书籍后绑定"""
     data = request.get_json() or {}
     bind_mode = data.get('mode', 'existing')
     book_id = data.get('book_id')
@@ -556,7 +675,7 @@ def bind_book(video_id):
         db.commit()
         return jsonify({
             'success': True,
-            'message': f"已为《{video['title']}》绑定书籍《{bound_book['title']}》",
+            'message': f'已为《{video["title"]}》绑定书籍《{bound_book["title"]}》',
             'book': bound_book
         })
     except Exception as e:
@@ -568,11 +687,11 @@ def bind_book(video_id):
 @video_bp.route('/<int:video_id>/delete', methods=['POST'])
 @login_required
 def delete(video_id):
-    """删除视频"""
+    """鍒犻櫎瑙嗛"""
     db = get_db()
     cursor = db.cursor()
     
-    # 检查权限
+    # 妫€鏌ユ潈闄?
     cursor.execute("SELECT user_id FROM videos WHERE id = %s", (video_id,))
     video = cursor.fetchone()
     
@@ -580,7 +699,7 @@ def delete(video_id):
         cursor.close()
         return jsonify({'success': False, 'message': '无权删除此视频'}), 403
     
-    # 软删除
+    # 杞垹闄?
     cursor.execute("""
         UPDATE videos 
         SET status = 'deleted'
@@ -595,7 +714,7 @@ def delete(video_id):
 @video_bp.route('/<int:video_id>/favorite', methods=['POST'])
 @login_required
 def favorite(video_id):
-    """收藏/取消收藏视频"""
+    """鏀惰棌/鍙栨秷鏀惰棌瑙嗛"""
     db = get_db()
     favorited = toggle_video_favorite(db, current_user.id, video_id)
     return jsonify({'success': True, 'favorited': favorited})
@@ -633,9 +752,9 @@ def _build_video_ai_context(video_id, user_id):
 
     context = f"【视频信息】\n标题: {video['title']}\n平台: {video['platform'] or '未知'}\n链接: {video['url']}\n"
     if video.get('duration'):
-        context += f"时长: {int(video['duration'] / 60)}分钟\n"
+        context += f"时长: {int(video['duration'] / 60)} 分钟\n"
     if video.get('episode_count') and video['episode_count'] > 1:
-        context += f"剧集数: {video['episode_count']}集\n"
+        context += f"分集数: {video['episode_count']} 集\n"
     if video.get('tags'):
         context += f"标签: {video['tags']}\n"
     if video.get('description'):
@@ -674,21 +793,21 @@ def favorites():
 @video_bp.route('/<int:video_id>/record', methods=['POST'])
 @login_required
 def record_study(video_id):
-    """记录学习时长(旧接口,保持兼容)"""
+    """璁板綍瀛︿範鏃堕暱(鏃ф帴鍙?淇濇寔鍏煎)"""
     data = request.get_json()
-    duration = data.get('duration', 0)  # 分钟
-    progress = data.get('progress', 0)  # 百分比
+    duration = data.get('duration', 0)  # 鍒嗛挓
+    progress = data.get('progress', 0)  # 鐧惧垎姣?
     
     if duration <= 0:
         return jsonify({'success': False, 'message': '无效的学习时长'})
     
     tracker = get_study_tracker(get_db)
     
-    # 使用新的追踪器记录
-    # 模拟会话:立即开始和结束
+    # 浣跨敤鏂扮殑杩借釜鍣ㄨ褰?
+    # 妯℃嫙浼氳瘽:绔嬪嵆寮€濮嬪拰缁撴潫
     tracker.start_session(current_user.id, video_id)
     
-    # 手动设置持续时间(通过修改开始时间)
+    # 鎵嬪姩璁剧疆鎸佺画鏃堕棿(閫氳繃淇敼寮€濮嬫椂闂?
     from datetime import datetime, timedelta
     if current_user.id in tracker.active_sessions and video_id in tracker.active_sessions[current_user.id]:
         tracker.active_sessions[current_user.id][video_id]['start_time'] = datetime.now() - timedelta(minutes=duration)
@@ -727,7 +846,7 @@ def start_study(video_id):
 @video_bp.route('/<int:video_id>/update-study', methods=['POST'])
 @login_required
 def update_study(video_id):
-    """更新学习会话(心跳)"""
+    """鏇存柊瀛︿範浼氳瘽(蹇冭烦)"""
     tracker = get_study_tracker(get_db)
     
     success = tracker.update_session(current_user.id, video_id)
@@ -735,7 +854,7 @@ def update_study(video_id):
     if success:
         return jsonify({'success': True})
     else:
-        # 会话不存在,重新创建
+        # 浼氳瘽涓嶅瓨鍦?閲嶆柊鍒涘缓
         tracker.start_session(current_user.id, video_id)
         return jsonify({'success': True, 'restarted': True})
 
@@ -743,7 +862,7 @@ def update_study(video_id):
 @video_bp.route('/<int:video_id>/end-study', methods=['POST'])
 @login_required
 def end_study(video_id):
-    """结束学习会话"""
+    """缁撴潫瀛︿範浼氳瘽"""
     data = request.get_json() or {}
     progress = data.get('progress', 0)
     
@@ -754,7 +873,7 @@ def end_study(video_id):
     if result:
         return jsonify({
             'success': True,
-            'message': f'本次学习 {result["duration"]} 分钟,获得 {result["experience_gained"]} 经验',
+            'message': f'鏈瀛︿範 {result["duration"]} 鍒嗛挓,鑾峰緱 {result["experience_gained"]} 缁忛獙',
             'duration': result['duration'],
             'experience_gained': result['experience_gained']
         })
@@ -771,7 +890,7 @@ def video_progress(video_id):
     progress_service = VideoProgressService(db)
     
     if request.method == 'POST':
-        # 保存播放进度
+        # 淇濆瓨鎾斁杩涘害
         data = request.get_json()
         current_position = int(data.get('current_position', 0))
         total_duration = int(data.get('total_duration', 0))
@@ -791,7 +910,7 @@ def video_progress(video_id):
             return jsonify({'success': False, 'message': '保存失败'}), 500
     
     else:
-        # 获取播放进度
+        # 鑾峰彇鎾斁杩涘害
         episode_id = request.args.get('episode_id', type=int)
         progress = progress_service.get_progress(current_user.id, video_id, episode_id)
         
@@ -813,13 +932,13 @@ def video_progress(video_id):
 @video_bp.route('/<int:video_id>/episodes')
 @login_required
 def get_episodes(video_id):
-    """获取视频剧集列表"""
+    """鑾峰彇瑙嗛鍓ч泦鍒楄〃"""
     db = get_db()
     progress_service = VideoProgressService(db)
     
     episodes = progress_service.get_episode_list(video_id)
     
-    # 格式化数据
+    # 鏍煎紡鍖栨暟鎹?
     result = []
     for ep in episodes:
         result.append({
@@ -828,7 +947,7 @@ def get_episodes(video_id):
             'title': ep['title'],
             'url': ep['url'],
             'duration': ep['duration'],
-            'formatted_duration': progress_service.format_duration(ep['duration']) if ep['duration'] else '未知',
+            'formatted_duration': progress_service.format_duration(ep['duration']) if ep['duration'] else '鏈煡',
             'thumbnail': ep['thumbnail'],
             'watch_progress': float(ep['watch_progress']) if ep['watch_progress'] else 0,
             'is_completed': bool(ep['is_completed']) if ep['is_completed'] else False
@@ -839,7 +958,7 @@ def get_episodes(video_id):
 @video_bp.route('/<int:video_id>/tag', methods=['POST'])
 @login_required
 def add_tag(video_id):
-    """添加视频标签"""
+    """娣诲姞瑙嗛鏍囩"""
     try:
         data = request.get_json()
         tag_name = data.get('tag_name', '').strip()
@@ -848,19 +967,19 @@ def add_tag(video_id):
             return jsonify({'success': False, 'message': '标签名称不能为空'}), 400
         
         if len(tag_name) > 20:
-            return jsonify({'success': False, 'message': '标签名称不能超过20个字符'}), 400
+            return jsonify({'success': False, 'message': '标签名称不能超过 20 个字符'}), 400
         
         db = get_db()
         cursor = db.cursor()
         
-        # 检查视频是否存在
+        # 妫€鏌ヨ棰戞槸鍚﹀瓨鍦?
         cursor.execute("SELECT id FROM videos WHERE id = %s AND status = 'active'", 
                       (video_id,))
         if not cursor.fetchone():
             cursor.close()
             return jsonify({'success': False, 'message': '视频不存在'}), 404
         
-        # 检查标签是否已存在(同一视频)
+        # 妫€鏌ユ爣绛炬槸鍚﹀凡瀛樺湪(鍚屼竴瑙嗛)
         cursor.execute("""
             SELECT t.id FROM tags t
             JOIN video_tags vt ON t.id = vt.tag_id
@@ -884,19 +1003,19 @@ def add_tag(video_id):
 @video_bp.route('/<int:video_id>/tag/<int:tag_id>', methods=['DELETE'])
 @login_required
 def remove_tag(video_id, tag_id):
-    """删除视频标签"""
+    """鍒犻櫎瑙嗛鏍囩"""
     try:
         db = get_db()
         cursor = db.cursor()
         
-        # 检查视频是否存在
+        # 妫€鏌ヨ棰戞槸鍚﹀瓨鍦?
         cursor.execute("SELECT id FROM videos WHERE id = %s AND status = 'active'", 
                       (video_id,))
         if not cursor.fetchone():
             cursor.close()
             return jsonify({'success': False, 'message': '视频不存在'}), 404
         
-        # 删除关联(允许任何登录用户删除)
+        # 鍒犻櫎鍏宠仈(鍏佽浠讳綍鐧诲綍鐢ㄦ埛鍒犻櫎)
         cursor.execute("DELETE FROM video_tags WHERE video_id = %s AND tag_id = %s", 
                       (video_id, tag_id))
         
@@ -912,7 +1031,7 @@ def remove_tag(video_id, tag_id):
 @video_bp.route('/<int:video_id>/ai/ask', methods=['POST'])
 @login_required
 def ai_ask_question(video_id):
-    """AI助手 - 问答功能"""
+    """AI鍔╂墜 - 闂瓟鍔熻兘"""
     try:
         data = request.get_json() or {}
         question = data.get('question', '').strip()
@@ -927,13 +1046,13 @@ def ai_ask_question(video_id):
         answer = AIService().ask_question(question, context)
         return jsonify({'success': True, 'answer': answer})
     except Exception as e:
-        return jsonify({'success': False, 'message': f'AI服务错误: {str(e)}'}), 500
+        return jsonify({'success': False, 'message': f'AI鏈嶅姟閿欒: {str(e)}'}), 500
 
 
 @video_bp.route('/<int:video_id>/ai/ask-stream', methods=['GET'])
 @login_required
 def ai_ask_question_stream(video_id):
-    """AI助手 - 视频问答流式输出。"""
+    """AI assistant video Q&A stream."""
     question = request.args.get('question', '').strip()
     model_key = request.args.get('model')
 
@@ -945,13 +1064,15 @@ def ai_ask_question_stream(video_id):
         return jsonify({'success': False, 'message': '视频不存在'}), 404
 
     ai_service = AIService(model_key=model_key)
+    question_text = question
+    stream_context = context
 
     def generate():
         try:
             full_answer = []
             yield f"data: {json.dumps({'status': 'started', 'done': False}, ensure_ascii=False)}\n\n"
 
-            for chunk in ai_service.ask_question_stream(question, context):
+            for chunk in ai_service.ask_question_stream(question_text, stream_context):
                 if hasattr(chunk, 'choices') and chunk.choices:
                     delta = chunk.choices[0].delta
                     if hasattr(delta, 'content') and delta.content:
@@ -963,18 +1084,18 @@ def ai_ask_question_stream(video_id):
         except Exception as exc:
             yield f"data: {json.dumps({'error': str(exc), 'done': True}, ensure_ascii=False)}\n\n"
 
-    return Response(generate(), mimetype='text/event-stream')
+    return Response(stream_with_context(generate()), mimetype='text/event-stream')
 
 
 @video_bp.route('/<int:video_id>/ai/summary', methods=['POST'])
 @login_required
 def ai_generate_summary(video_id):
-    """AI助手 - 生成视频摘要"""
+    """AI鍔╂墜 - 鐢熸垚瑙嗛鎽樿"""
     try:
         db = get_db()
         cursor = db.cursor()
         
-        # 获取视频信息（增强版）
+        # 鑾峰彇瑙嗛淇℃伅锛堝寮虹増锛?
         cursor.execute("""
             SELECT v.title, v.description, v.platform,
                    GROUP_CONCAT(DISTINCT t.name SEPARATOR ', ') as tags
@@ -987,7 +1108,7 @@ def ai_generate_summary(video_id):
         
         video = cursor.fetchone()
         
-        # 获取用户笔记
+        # 鑾峰彇鐢ㄦ埛绗旇
         cursor.execute("""
             SELECT title, content
             FROM notes
@@ -1001,26 +1122,26 @@ def ai_generate_summary(video_id):
         if not video:
             return jsonify({'success': False, 'message': '视频不存在'}), 404
         
-        # 构建丰富的内容
-        content = f"【视频信息】\n"
-        content += f"标题: {video['title']}\n"
-        content += f"平台: {video['platform'] or '未知'}\n"
+        # 鏋勫缓涓板瘜鐨勫唴瀹?
+        content = f"銆愯棰戜俊鎭€慭n"
+        content += f"鏍囬: {video['title']}\n"
+        content += f"骞冲彴: {video['platform'] or '鏈煡'}\n"
         
         if video['tags']:
-            content += f"标签: {video['tags']}\n"
+            content += f"鏍囩: {video['tags']}\n"
         
         if video['description']:
-            content += f"\n【简介】\n{video['description']}\n"
+            content += f"\n銆愮畝浠嬨€慭n{video['description']}\n"
         
-        # 添加笔记内容
+        # 娣诲姞绗旇鍐呭
         if notes:
-            content += f"\n【学习笔记】\n"
+            content += f"\n銆愬涔犵瑪璁般€慭n"
             for i, note in enumerate(notes, 1):
                 content += f"\n{i}. {note['title']}\n"
                 if note['content']:
                     content += f"{note['content'][:500]}\n"
         
-        # 调用AI服务
+        # 璋冪敤AI鏈嶅姟
         ai_service = AIService()
         summary = ai_service.summarize_text(content)
         
@@ -1030,18 +1151,18 @@ def ai_generate_summary(video_id):
         })
         
     except Exception as e:
-        return jsonify({'success': False, 'message': f'AI服务错误: {str(e)}'}), 500
+        return jsonify({'success': False, 'message': f'AI鏈嶅姟閿欒: {str(e)}'}), 500
 
 
 @video_bp.route('/<int:video_id>/ai/keywords', methods=['POST'])
 @login_required
 def ai_extract_keywords(video_id):
-    """AI助手 - 提取关键词"""
+    """AI 助手 - 提取关键词"""
     try:
         db = get_db()
         cursor = db.cursor()
         
-        # 获取视频信息（增强版）
+        # 鑾峰彇瑙嗛淇℃伅锛堝寮虹増锛?
         cursor.execute("""
             SELECT v.title, v.description, v.platform,
                    GROUP_CONCAT(DISTINCT t.name SEPARATOR ', ') as existing_tags
@@ -1054,7 +1175,7 @@ def ai_extract_keywords(video_id):
         
         video = cursor.fetchone()
         
-        # 获取用户笔记
+        # 鑾峰彇鐢ㄦ埛绗旇
         cursor.execute("""
             SELECT title, content
             FROM notes
@@ -1068,24 +1189,24 @@ def ai_extract_keywords(video_id):
         if not video:
             return jsonify({'success': False, 'message': '视频不存在'}), 404
         
-        # 构建内容
-        content = f"【视频信息】\n"
-        content += f"标题: {video['title']}\n"
-        content += f"平台: {video['platform'] or '未知'}\n"
+        # 鏋勫缓鍐呭
+        content = f"銆愯棰戜俊鎭€慭n"
+        content += f"鏍囬: {video['title']}\n"
+        content += f"骞冲彴: {video['platform'] or '鏈煡'}\n"
         
         if video['existing_tags']:
-            content += f"已有标签: {video['existing_tags']}\n"
+            content += f"宸叉湁鏍囩: {video['existing_tags']}\n"
         
         if video['description']:
-            content += f"\n【简介】\n{video['description'][:500]}\n"
+            content += f"\n銆愮畝浠嬨€慭n{video['description'][:500]}\n"
         
-        # 添加笔记标题
+        # 娣诲姞绗旇鏍囬
         if notes:
-            content += f"\n【笔记标题】\n"
+            content += f"\n銆愮瑪璁版爣棰樸€慭n"
             for note in notes:
                 content += f"- {note['title']}\n"
         
-        # 调用AI服务
+        # 璋冪敤AI鏈嶅姟
         ai_service = AIService()
         keywords = ai_service.extract_keywords(content)
         
@@ -1095,5 +1216,6 @@ def ai_extract_keywords(video_id):
         })
         
     except Exception as e:
-        return jsonify({'success': False, 'message': f'AI服务错误: {str(e)}'}), 500
+        return jsonify({'success': False, 'message': f'AI鏈嶅姟閿欒: {str(e)}'}), 500
+
 

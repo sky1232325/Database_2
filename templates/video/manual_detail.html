@@ -100,7 +100,7 @@
                     <button class="btn btn-outline-primary btn-sm" onclick="quickAddPages(5)">+5 页</button>
                     <button class="btn btn-outline-primary btn-sm" onclick="quickAddPages(10)">+10 页</button>
                     <a href="{{ url_for('note.create', video_id=video.id) }}" class="btn btn-outline-secondary btn-sm">记笔记</a>
-                    <button type="button" class="btn btn-outline-success btn-sm" onclick="openVideoAiModal()">AI 助手</button>
+                    <button type="button" class="btn btn-outline-success btn-sm" onclick="openVideoAiModal()">学习助手</button>
                 </div>
             </div>
         </div>
@@ -221,7 +221,7 @@
         <div class="modal-content">
             <div class="modal-header">
                 <div>
-                    <h5 class="modal-title mb-1"><i class="bi bi-robot"></i> 课程 AI 助手</h5>
+                    <h5 class="modal-title mb-1"><i class="bi bi-robot"></i> 课程学习助手</h5>
                     <small class="text-muted">围绕当前课程、页数进度和笔记给出建议</small>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -302,7 +302,7 @@ function appendVideoAiMessage(role, content) {
 
     const label = document.createElement('div');
     label.className = `small ${role === 'user' ? 'text-white-50' : 'text-muted'} mb-1`;
-    label.textContent = role === 'user' ? '?' : 'AI';
+    label.textContent = role === 'user' ? '?' : '助手';
 
     const body = document.createElement('div');
     body.className = 'video-ai-content';
@@ -344,7 +344,7 @@ async function sendVideoAiQuestion() {
     sendBtn.disabled = true;
     sendBtn.textContent = '???...';
 
-    const answerBody = appendVideoAiMessage('assistant', 'AI ????...');
+    const answerBody = appendVideoAiMessage('assistant', '正在整理...');
     let fullText = '';
 
     try {
@@ -368,7 +368,7 @@ async function sendVideoAiQuestion() {
                 }
                 if (data.done) {
                     source.close();
-                    renderVideoAiContent(answerBody, 'assistant', fullText || data.answer || 'AI ??????');
+                    renderVideoAiContent(answerBody, 'assistant', fullText || data.answer || '暂时没有返回内容');
                     resolve();
                 }
             };
@@ -387,7 +387,7 @@ async function sendVideoAiQuestion() {
 
 function requestVideoAiSummary() {
     appendVideoAiMessage('user', '???????????');
-    const answerBody = appendVideoAiMessage('assistant', 'AI ??????...');
+    const answerBody = appendVideoAiMessage('assistant', '正在整理摘要...');
     fetch(`/video/${videoId}/ai/summary`, { method: 'POST' })
         .then((r) => r.json())
         .then((data) => {
@@ -400,7 +400,7 @@ function requestVideoAiSummary() {
 
 function requestVideoAiKeywords() {
     appendVideoAiMessage('user', '????????????');
-    const answerBody = appendVideoAiMessage('assistant', 'AI ???????...');
+    const answerBody = appendVideoAiMessage('assistant', '正在提取关键词...');
     fetch(`/video/${videoId}/ai/keywords`, { method: 'POST' })
         .then((r) => r.json())
         .then((data) => {
