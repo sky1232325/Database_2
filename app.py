@@ -579,35 +579,49 @@ def inject_config():
     }
 
 def init_database_tables():
-    """初始化数据库表(自动创建标签表等)"""
-    try:
+    """初始化数据库表 — 每个步骤独立执行，互不影响"""
+
+    def _run_step(step_name, func):
+        """执行一个初始化步骤，失败时打印错误但不中断后续步骤"""
+        try:
+            func()
+        except Exception as e:
+            print(f"[init] {step_name} 失败: {e}")
+
+    def _get_cursor():
         db = get_db()
-        cursor = db.cursor()
+        return db, db.cursor()
 
-        def table_exists(table_name):
-            cursor.execute("""
-                SELECT COUNT(*) AS count
-                FROM information_schema.tables
-                WHERE table_schema = DATABASE() AND table_name = %s
-            """, (table_name,))
-            return cursor.fetchone()['count'] > 0
+    def table_exists(cursor, table_name):
+        cursor.execute("""
+            SELECT COUNT(*) AS count
+            FROM information_schema.tables
+            WHERE table_schema = DATABASE() AND table_name = %s
+        """, (table_name,))
+        return cursor.fetchone()['count'] > 0
 
-        def column_exists(table_name, column_name):
-            cursor.execute("""
-                SELECT COUNT(*) AS count
-                FROM information_schema.columns
-                WHERE table_schema = DATABASE()
-                  AND table_name = %s
-                  AND column_name = %s
-            """, (table_name, column_name))
-            return cursor.fetchone()['count'] > 0
+    def column_exists(cursor, table_name, column_name):
+        cursor.execute("""
+            SELECT COUNT(*) AS count
+            FROM information_schema.columns
+            WHERE table_schema = DATABASE()
+              AND table_name = %s
+              AND column_name = %s
+        """, (table_name, column_name))
+        return cursor.fetchone()['count'] > 0
 
-        def ensure_column(table_name, column_name, ddl):
-            if table_exists(table_name) and not column_exists(table_name, column_name):
+    def ensure_column(table_name, column_name, ddl):
+        db, cursor = _get_cursor()
+        try:
+            if table_exists(cursor, table_name) and not column_exists(cursor, table_name, column_name):
                 cursor.execute(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {ddl}")
                 db.commit()
+        finally:
+            cursor.close()
 
-        def ensure_index(table_name, index_name, ddl):
+    def ensure_index(table_name, index_name, ddl):
+        db, cursor = _get_cursor()
+        try:
             cursor.execute("""
                 SELECT COUNT(*) AS count
                 FROM information_schema.statistics
@@ -618,8 +632,12 @@ def init_database_tables():
             if cursor.fetchone()['count'] == 0:
                 cursor.execute(f"ALTER TABLE {table_name} ADD INDEX {index_name} {ddl}")
                 db.commit()
+        finally:
+            cursor.close()
 
-        def drop_index(table_name, index_name):
+    def drop_index(table_name, index_name):
+        db, cursor = _get_cursor()
+        try:
             cursor.execute("""
                 SELECT COUNT(*) AS count
                 FROM information_schema.statistics
@@ -630,8 +648,12 @@ def init_database_tables():
             if cursor.fetchone()['count'] > 0:
                 cursor.execute(f"ALTER TABLE {table_name} DROP INDEX {index_name}")
                 db.commit()
+        finally:
+            cursor.close()
 
-        def ensure_unique_index(table_name, index_name, ddl):
+    def ensure_unique_index(table_name, index_name, ddl):
+        db, cursor = _get_cursor()
+        try:
             cursor.execute("""
                 SELECT COUNT(*) AS count
                 FROM information_schema.statistics
@@ -643,325 +665,443 @@ def init_database_tables():
             if cursor.fetchone()['count'] == 0:
                 cursor.execute(f"ALTER TABLE {table_name} ADD UNIQUE KEY {index_name} {ddl}")
                 db.commit()
-        
-        # 创建标签表
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS tags (
-                id INT PRIMARY KEY AUTO_INCREMENT,
-                name VARCHAR(20) NOT NULL COMMENT '标签名称',
-                user_id INT NOT NULL COMMENT '用户ID',
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                INDEX idx_user_id (user_id),
-                INDEX idx_name (name),
-                UNIQUE KEY uk_user_tag (user_id, name) COMMENT '同一用户标签名称唯一',
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='标签表'
-        """)
-        
-        # 创建视频标签关联表
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS video_tags (
-                id INT PRIMARY KEY AUTO_INCREMENT,
-                video_id INT NOT NULL COMMENT '视频ID',
-                tag_id INT NOT NULL COMMENT '标签ID',
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                UNIQUE KEY uk_video_tag (video_id, tag_id) COMMENT '视频和标签关联唯一',
-                INDEX idx_video_id (video_id),
-                INDEX idx_tag_id (tag_id),
-                FOREIGN KEY (video_id) REFERENCES videos(id) ON DELETE CASCADE,
-                FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='视频标签关联表'
-        """)
-        
-        db.commit()
+        finally:
+            cursor.close()
 
-        # 创建评论点赞表
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS comment_likes (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                user_id INT NOT NULL,
-                comment_id INT NOT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-                FOREIGN KEY (comment_id) REFERENCES comments(id) ON DELETE CASCADE,
-                UNIQUE KEY unique_user_comment (user_id, comment_id)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-        """)
-        db.commit()
+    # ---------- 每个步骤独立执行 ----------
 
-        # 创建学习助手对话表（供 Web 与 API 共用）
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS ai_conversations (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                user_id INT NOT NULL,
-                video_id INT NULL,
-                note_id INT NULL,
-                title VARCHAR(255) NULL,
-                question MEDIUMTEXT NULL,
-                answer MEDIUMTEXT NULL,
-                context MEDIUMTEXT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                INDEX idx_user (user_id),
-                INDEX idx_video (video_id),
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-                FOREIGN KEY (video_id) REFERENCES videos(id) ON DELETE SET NULL,
-                FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE SET NULL
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-        """)
-        db.commit()
+    def step_tags():
+        db, cursor = _get_cursor()
+        try:
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS tags (
+                    id INT PRIMARY KEY AUTO_INCREMENT,
+                    name VARCHAR(20) NOT NULL COMMENT '标签名称',
+                    user_id INT NOT NULL COMMENT '用户ID',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_user_id (user_id),
+                    INDEX idx_name (name),
+                    UNIQUE KEY uk_user_tag (user_id, name) COMMENT '同一用户标签名称唯一',
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='标签表'
+            """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS video_tags (
+                    id INT PRIMARY KEY AUTO_INCREMENT,
+                    video_id INT NOT NULL COMMENT '视频ID',
+                    tag_id INT NOT NULL COMMENT '标签ID',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE KEY uk_video_tag (video_id, tag_id) COMMENT '视频和标签关联唯一',
+                    INDEX idx_video_id (video_id),
+                    INDEX idx_tag_id (tag_id),
+                    FOREIGN KEY (video_id) REFERENCES videos(id) ON DELETE CASCADE,
+                    FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='视频标签关联表'
+            """)
+            db.commit()
+        finally:
+            cursor.close()
 
-        # 创建收藏表（支持视频与笔记收藏/点赞）
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS favorites (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                user_id INT NOT NULL,
-                video_id INT NULL,
-                note_id INT NULL,
-                type VARCHAR(20) NOT NULL DEFAULT 'video',
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                -- 分别对视频与笔记的收藏做唯一约束（允许其一为空）
-                UNIQUE KEY uk_user_video_type (user_id, video_id, type),
-                UNIQUE KEY uk_user_note_type (user_id, note_id, type),
-                INDEX idx_user (user_id),
-                INDEX idx_video (video_id),
-                INDEX idx_note (note_id),
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-                FOREIGN KEY (video_id) REFERENCES videos(id) ON DELETE CASCADE,
-                FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-        """)
-        db.commit()
+    def step_comments():
+        db, cursor = _get_cursor()
+        try:
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS comments (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    user_id INT NOT NULL,
+                    note_id INT NULL,
+                    video_id INT NULL,
+                    content TEXT NOT NULL,
+                    parent_id INT NULL,
+                    like_count INT DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    INDEX idx_comments_user (user_id),
+                    INDEX idx_comments_note (note_id),
+                    INDEX idx_comments_video (video_id),
+                    INDEX idx_comments_parent (parent_id),
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                    FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE,
+                    FOREIGN KEY (video_id) REFERENCES videos(id) ON DELETE CASCADE,
+                    FOREIGN KEY (parent_id) REFERENCES comments(id) ON DELETE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            db.commit()
+        finally:
+            cursor.close()
 
-        # 创建视频分集表
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS video_episodes (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                video_id INT NOT NULL,
-                episode_number INT NOT NULL,
-                title VARCHAR(255) NULL,
-                url VARCHAR(1024) NOT NULL,
-                duration INT NULL,
-                thumbnail VARCHAR(1024) NULL,
-                description TEXT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                UNIQUE KEY uk_video_episode (video_id, episode_number),
-                INDEX idx_video (video_id),
-                FOREIGN KEY (video_id) REFERENCES videos(id) ON DELETE CASCADE
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-        """)
-        db.commit()
+        ensure_column('comments', 'video_id', "INT NULL")
+        ensure_index('comments', 'idx_comments_user', "(user_id)")
+        ensure_index('comments', 'idx_comments_note', "(note_id)")
+        ensure_index('comments', 'idx_comments_video', "(video_id)")
+        ensure_index('comments', 'idx_comments_parent', "(parent_id)")
 
-        # 创建视频观看进度表
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS video_progress (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                user_id INT NOT NULL,
-                video_id INT NOT NULL,
-                episode_id INT NULL,
-                current_position INT NOT NULL DEFAULT 0,
-                total_duration INT NULL,
-                progress_percent DECIMAL(5,2) NULL,
-                is_completed BOOLEAN NOT NULL DEFAULT FALSE,
-                watch_count INT NOT NULL DEFAULT 0,
-                last_watch_time TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                UNIQUE KEY uk_user_video_episode (user_id, video_id, episode_id),
-                INDEX idx_user (user_id),
-                INDEX idx_video (video_id),
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-                FOREIGN KEY (video_id) REFERENCES videos(id) ON DELETE CASCADE,
-                FOREIGN KEY (episode_id) REFERENCES video_episodes(id) ON DELETE SET NULL
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-        """)
-        db.commit()
+        # 兼容旧 schema：note_id 从 NOT NULL 改为 NULL
+        db, cursor = _get_cursor()
+        try:
+            if table_exists(cursor, 'comments') and column_exists(cursor, 'comments', 'note_id'):
+                cursor.execute("""
+                    SELECT IS_NULLABLE FROM information_schema.columns
+                    WHERE table_schema = DATABASE() AND table_name = 'comments' AND column_name = 'note_id'
+                """)
+                row = cursor.fetchone()
+                if row and row.get('IS_NULLABLE') != 'YES':
+                    cursor.execute("ALTER TABLE comments MODIFY COLUMN note_id INT NULL")
+                    db.commit()
+        finally:
+            cursor.close()
 
-        # 创建学习记录表（如不存在）
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS study_records (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                user_id INT NOT NULL,
-                video_id INT NOT NULL,
-                study_date DATE NOT NULL,
-                duration INT NOT NULL DEFAULT 0,
-                progress INT NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                UNIQUE KEY uk_user_video_date (user_id, video_id, study_date),
-                INDEX idx_user (user_id),
-                INDEX idx_video (video_id),
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-                FOREIGN KEY (video_id) REFERENCES videos(id) ON DELETE CASCADE
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-        """)
-        db.commit()
+    def step_comment_likes():
+        db, cursor = _get_cursor()
+        try:
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS comment_likes (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    user_id INT NOT NULL,
+                    comment_id INT NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                    FOREIGN KEY (comment_id) REFERENCES comments(id) ON DELETE CASCADE,
+                    UNIQUE KEY unique_user_comment (user_id, comment_id)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            db.commit()
+        finally:
+            cursor.close()
 
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS books (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                user_id INT NOT NULL,
-                title VARCHAR(255) NOT NULL,
-                author VARCHAR(120) NULL,
-                total_pages INT NOT NULL DEFAULT 0,
-                description TEXT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                INDEX idx_user_id (user_id),
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-        """)
-        db.commit()
+    def step_ai_conversations():
+        db, cursor = _get_cursor()
+        try:
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS ai_conversations (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    user_id INT NOT NULL,
+                    video_id INT NULL,
+                    note_id INT NULL,
+                    title VARCHAR(255) NULL,
+                    question MEDIUMTEXT NULL,
+                    answer MEDIUMTEXT NULL,
+                    context MEDIUMTEXT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    INDEX idx_user (user_id),
+                    INDEX idx_video (video_id),
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                    FOREIGN KEY (video_id) REFERENCES videos(id) ON DELETE SET NULL,
+                    FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE SET NULL
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            db.commit()
+        finally:
+            cursor.close()
 
-        # 兼容旧数据库结构，补齐当前代码依赖的字段
-        ensure_column('videos', 'cover_image', "VARCHAR(1024) NULL")
-        ensure_column('videos', 'is_series', "BOOLEAN NOT NULL DEFAULT FALSE")
-        ensure_column('videos', 'total_episodes', "INT NOT NULL DEFAULT 1")
-        ensure_column('videos', 'is_downloaded', "BOOLEAN NOT NULL DEFAULT FALSE")
-        ensure_column('videos', 'local_path', "VARCHAR(1024) NULL")
-        ensure_column('videos', 'is_manual_course', "BOOLEAN NOT NULL DEFAULT FALSE")
-        ensure_column('videos', 'course_total_pages', "INT NOT NULL DEFAULT 0")
-        ensure_column('videos', 'course_completed_pages', "INT NOT NULL DEFAULT 0")
-        ensure_column('videos', 'progress_updated_at', "DATETIME NULL")
-        ensure_column('videos', 'book_id', "INT NULL")
+    def step_favorites():
+        db, cursor = _get_cursor()
+        try:
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS favorites (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    user_id INT NOT NULL,
+                    video_id INT NULL,
+                    note_id INT NULL,
+                    type VARCHAR(20) NOT NULL DEFAULT 'video',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE KEY uk_user_video_type (user_id, video_id, type),
+                    UNIQUE KEY uk_user_note_type (user_id, note_id, type),
+                    INDEX idx_user (user_id),
+                    INDEX idx_video (video_id),
+                    INDEX idx_note (note_id),
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                    FOREIGN KEY (video_id) REFERENCES videos(id) ON DELETE CASCADE,
+                    FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            db.commit()
+        finally:
+            cursor.close()
+
+    def step_video_episodes():
+        db, cursor = _get_cursor()
+        try:
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS video_episodes (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    video_id INT NOT NULL,
+                    episode_number INT NOT NULL,
+                    title VARCHAR(255) NULL,
+                    url VARCHAR(1024) NOT NULL,
+                    duration INT NULL,
+                    thumbnail VARCHAR(1024) NULL,
+                    description TEXT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE KEY uk_video_episode (video_id, episode_number),
+                    INDEX idx_video (video_id),
+                    FOREIGN KEY (video_id) REFERENCES videos(id) ON DELETE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            db.commit()
+        finally:
+            cursor.close()
+
+    def step_video_progress():
+        db, cursor = _get_cursor()
+        try:
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS video_progress (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    user_id INT NOT NULL,
+                    video_id INT NOT NULL,
+                    episode_id INT NULL,
+                    current_position INT NOT NULL DEFAULT 0,
+                    total_duration INT NULL,
+                    progress_percent DECIMAL(5,2) NULL,
+                    is_completed BOOLEAN NOT NULL DEFAULT FALSE,
+                    watch_count INT NOT NULL DEFAULT 0,
+                    last_watch_time TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE KEY uk_user_video_episode (user_id, video_id, episode_id),
+                    INDEX idx_user (user_id),
+                    INDEX idx_video (video_id),
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                    FOREIGN KEY (video_id) REFERENCES videos(id) ON DELETE CASCADE,
+                    FOREIGN KEY (episode_id) REFERENCES video_episodes(id) ON DELETE SET NULL
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            db.commit()
+        finally:
+            cursor.close()
+
+    def step_study_records():
+        db, cursor = _get_cursor()
+        try:
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS study_records (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    user_id INT NOT NULL,
+                    video_id INT NOT NULL,
+                    study_date DATE NOT NULL,
+                    duration INT NOT NULL DEFAULT 0,
+                    progress INT NOT NULL DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    INDEX idx_user (user_id),
+                    INDEX idx_video (video_id),
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                    FOREIGN KEY (video_id) REFERENCES videos(id) ON DELETE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            db.commit()
+        finally:
+            cursor.close()
+
+    def step_books():
+        db, cursor = _get_cursor()
+        try:
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS books (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    user_id INT NOT NULL,
+                    title VARCHAR(255) NOT NULL,
+                    author VARCHAR(120) NULL,
+                    total_pages INT NOT NULL DEFAULT 0,
+                    description TEXT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    INDEX idx_user_id (user_id),
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            db.commit()
+        finally:
+            cursor.close()
+
+    def step_videos_columns():
         ensure_column('videos', 'is_public', "BOOLEAN NOT NULL DEFAULT FALSE")
         ensure_column('videos', 'source_video_id', "INT NULL")
         ensure_index('videos', 'idx_book_id', "(book_id)")
         ensure_index('videos', 'idx_source_video_id', "(source_video_id)")
 
+    def step_users_columns():
         ensure_column('users', 'account_status', "VARCHAR(20) NOT NULL DEFAULT 'active'")
 
-        cursor.execute("SELECT id FROM users WHERE username = 'admin' LIMIT 1")
-        if not cursor.fetchone():
-            cursor.execute("""
-                INSERT INTO users (username, email, password, nickname, account_status)
-                VALUES (%s, %s, %s, %s, %s)
-            """, (
-                'admin',
-                'admin@example.com',
-                generate_password_hash('admin123'),
-                '管理员',
-                'active'
-            ))
-            db.commit()
+    def step_admin_user():
+        db, cursor = _get_cursor()
+        try:
+            cursor.execute("SELECT id FROM users WHERE username = 'admin' LIMIT 1")
+            if not cursor.fetchone():
+                cursor.execute("""
+                    INSERT INTO users (username, email, password, nickname, account_status)
+                    VALUES (%s, %s, %s, %s, %s)
+                """, (
+                    'admin',
+                    'admin@example.com',
+                    generate_password_hash('admin123'),
+                    '管理员',
+                    'active'
+                ))
+                db.commit()
+        finally:
+            cursor.close()
 
+    def step_notes_columns():
         ensure_column('notes', 'summary', "TEXT NULL")
         ensure_column('notes', 'keywords', "VARCHAR(255) NULL")
         ensure_column('notes', 'view_count', "INT NOT NULL DEFAULT 0")
 
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS study_plans (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                user_id INT NOT NULL,
-                title VARCHAR(255) NOT NULL,
-                description TEXT NULL,
-                start_date DATE NOT NULL,
-                end_date DATE NOT NULL,
-                target_hours DECIMAL(8,2) NOT NULL DEFAULT 0,
-                completed_hours DECIMAL(8,2) NOT NULL DEFAULT 0,
-                progress DECIMAL(5,2) NOT NULL DEFAULT 0,
-                status VARCHAR(20) NOT NULL DEFAULT 'active',
-                completed_at TIMESTAMP NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                INDEX idx_user_id (user_id),
-                INDEX idx_status (status),
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-        """)
-        db.commit()
+    def step_study_plans():
+        db, cursor = _get_cursor()
+        try:
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS study_plans (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    user_id INT NOT NULL,
+                    title VARCHAR(255) NOT NULL,
+                    description TEXT NULL,
+                    start_date DATE NOT NULL,
+                    end_date DATE NOT NULL,
+                    target_hours DECIMAL(8,2) NOT NULL DEFAULT 0,
+                    completed_hours DECIMAL(8,2) NOT NULL DEFAULT 0,
+                    progress DECIMAL(5,2) NOT NULL DEFAULT 0,
+                    status VARCHAR(20) NOT NULL DEFAULT 'active',
+                    completed_at TIMESTAMP NULL,
+                    course_id INT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    INDEX idx_user_id (user_id),
+                    INDEX idx_status (status),
+                    INDEX idx_course_id (course_id),
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            db.commit()
+        finally:
+            cursor.close()
 
-        ensure_column('study_plans', 'description', "TEXT NULL")
-        ensure_column('study_plans', 'target_hours', "DECIMAL(8,2) NOT NULL DEFAULT 0")
-        ensure_column('study_plans', 'completed_hours', "DECIMAL(8,2) NOT NULL DEFAULT 0")
-        ensure_column('study_plans', 'progress', "DECIMAL(5,2) NOT NULL DEFAULT 0")
-        ensure_column('study_plans', 'status', "VARCHAR(20) NOT NULL DEFAULT 'active'")
-        ensure_column('study_plans', 'completed_at', "TIMESTAMP NULL")
         ensure_column('study_plans', 'course_id', "INT NULL")
         ensure_index('study_plans', 'idx_course_id', "(course_id)")
-
         ensure_column('study_records', 'plan_id', "INT NULL")
         ensure_index('study_records', 'idx_plan_id', "(plan_id)")
         drop_index('study_records', 'uk_user_video_date')
         ensure_unique_index('study_records', 'uk_user_video_date_plan', "(user_id, video_id, study_date, plan_id)")
 
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS pomodoro_sessions (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                user_id INT NOT NULL,
-                task_name VARCHAR(255) NULL,
-                task_type VARCHAR(50) NULL,
-                task_id INT NULL,
-                duration INT DEFAULT 25,
-                status VARCHAR(20) NOT NULL,
-                started_at TIMESTAMP NULL,
-                completed_at TIMESTAMP NULL,
-                interruption_count INT DEFAULT 0,
-                white_noise VARCHAR(50) NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                INDEX idx_user_id (user_id),
-                INDEX idx_status (status),
-                INDEX idx_started_at (started_at),
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-        """)
-        db.commit()
+    def step_pomodoro():
+        db, cursor = _get_cursor()
+        try:
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS pomodoro_sessions (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    user_id INT NOT NULL,
+                    task_name VARCHAR(255) NULL,
+                    task_type VARCHAR(50) NULL,
+                    task_id INT NULL,
+                    duration INT DEFAULT 25,
+                    status VARCHAR(20) NOT NULL,
+                    started_at TIMESTAMP NULL,
+                    completed_at TIMESTAMP NULL,
+                    interruption_count INT DEFAULT 0,
+                    white_noise VARCHAR(50) NULL,
+                    timer_mode VARCHAR(20) NOT NULL DEFAULT 'countdown',
+                    goal_type VARCHAR(20) NOT NULL DEFAULT 'normal',
+                    goal_target_hours DECIMAL(8,2) NULL,
+                    goal_deadline DATE NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_user_id (user_id),
+                    INDEX idx_status (status),
+                    INDEX idx_started_at (started_at),
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            db.commit()
+        finally:
+            cursor.close()
+
         ensure_column('pomodoro_sessions', 'timer_mode', "VARCHAR(20) NOT NULL DEFAULT 'countdown'")
         ensure_column('pomodoro_sessions', 'goal_type', "VARCHAR(20) NOT NULL DEFAULT 'normal'")
         ensure_column('pomodoro_sessions', 'goal_target_hours', "DECIMAL(8,2) NULL")
         ensure_column('pomodoro_sessions', 'goal_deadline', "DATE NULL")
 
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS pomodoro_statistics (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                user_id INT NOT NULL,
-                stat_date DATE NOT NULL,
-                completed_count INT DEFAULT 0,
-                interrupted_count INT DEFAULT 0,
-                total_focus_time INT DEFAULT 0,
-                continuous_days INT DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                UNIQUE KEY uk_user_date (user_id, stat_date),
-                INDEX idx_user_id (user_id),
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-        """)
-        db.commit()
+    def step_pomodoro_statistics():
+        db, cursor = _get_cursor()
+        try:
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS pomodoro_statistics (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    user_id INT NOT NULL,
+                    stat_date DATE NOT NULL,
+                    completed_count INT DEFAULT 0,
+                    interrupted_count INT DEFAULT 0,
+                    total_focus_time INT DEFAULT 0,
+                    continuous_days INT DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    UNIQUE KEY uk_user_date (user_id, stat_date),
+                    INDEX idx_user_id (user_id),
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            db.commit()
+        finally:
+            cursor.close()
 
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS wrong_book_entries (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                user_id INT NOT NULL,
-                title VARCHAR(255) NOT NULL,
-                course_id INT NULL,
-                course_name VARCHAR(255) NULL,
-                question_text MEDIUMTEXT NULL,
-                wrong_answer MEDIUMTEXT NULL,
-                correct_answer MEDIUMTEXT NULL,
-                knowledge_point VARCHAR(255) NULL,
-                error_reason VARCHAR(255) NULL,
-                mastery_level INT NOT NULL DEFAULT 40,
-                review_count INT NOT NULL DEFAULT 0,
-                next_review_date DATE NULL,
-                status VARCHAR(20) NOT NULL DEFAULT 'active',
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                INDEX idx_user_id (user_id),
-                INDEX idx_next_review_date (next_review_date),
-                INDEX idx_course_id (course_id),
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-        """)
-        db.commit()
+    def step_wrong_book():
+        db, cursor = _get_cursor()
+        try:
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS wrong_book_entries (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    user_id INT NOT NULL,
+                    title VARCHAR(255) NOT NULL,
+                    course_id INT NULL,
+                    course_name VARCHAR(255) NULL,
+                    question_text MEDIUMTEXT NULL,
+                    wrong_answer MEDIUMTEXT NULL,
+                    correct_answer MEDIUMTEXT NULL,
+                    knowledge_point VARCHAR(255) NULL,
+                    error_reason VARCHAR(255) NULL,
+                    mastery_level INT NOT NULL DEFAULT 40,
+                    review_count INT NOT NULL DEFAULT 0,
+                    next_review_date DATE NULL,
+                    status VARCHAR(20) NOT NULL DEFAULT 'active',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    INDEX idx_user_id (user_id),
+                    INDEX idx_next_review_date (next_review_date),
+                    INDEX idx_course_id (course_id),
+                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            """)
+            db.commit()
+        finally:
+            cursor.close()
 
         ensure_column('wrong_book_entries', 'course_id', "INT NULL")
         ensure_index('wrong_book_entries', 'idx_course_id', "(course_id)")
 
-        cursor.close()
-        print("数据库表检查完成")
-        
-    except Exception as e:
-        print(f"数据库表初始化警告: {e}")
+    # 依次执行所有步骤，任一步骤失败不影响其余步骤
+    steps = [
+        ("标签表", step_tags),
+        ("评论表", step_comments),
+        ("评论点赞表", step_comment_likes),
+        ("AI对话表", step_ai_conversations),
+        ("收藏表", step_favorites),
+        ("视频分集表", step_video_episodes),
+        ("视频进度表", step_video_progress),
+        ("学习记录表", step_study_records),
+        ("书籍表", step_books),
+        ("videos表字段", step_videos_columns),
+        ("users表字段", step_users_columns),
+        ("管理员账号", step_admin_user),
+        ("notes表字段", step_notes_columns),
+        ("学习计划表", step_study_plans),
+        ("番茄钟表", step_pomodoro),
+        ("番茄钟统计表", step_pomodoro_statistics),
+        ("错题本表", step_wrong_book),
+    ]
+
+    for name, func in steps:
+        _run_step(name, func)
+
+    print("[init] 数据库表检查完成")
 
 if __name__ == '__main__':
     import sys

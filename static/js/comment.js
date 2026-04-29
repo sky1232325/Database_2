@@ -14,9 +14,11 @@ function formatCommentTime(timeStr) {
 }
 
 class CommentSystem {
-    constructor(noteId) {
-        this.noteId = noteId;
+    constructor(targetType, targetId) {
+        this.targetType = targetType;
+        this.targetId = targetId;
         this.currentPage = 1;
+        this.isAuthenticated = !!window.isAuthenticated;
         this.bindEvents();
         this.loadComments();
     }
@@ -52,14 +54,27 @@ class CommentSystem {
         `;
 
         try {
-            const response = await fetch(`/comment/list/${this.noteId}?page=${this.currentPage}`);
+            const response = await fetch(`/comment/list/${this.targetType}/${this.targetId}?page=${this.currentPage}`);
             const data = await response.json();
             if (!response.ok || !data.success) throw new Error(data.message || '加载评论失败');
             this.renderComments(data.comments || []);
             this.renderPagination(data.pagination || {});
+            this.updateCommentCount(data.pagination || {});
         } catch (error) {
             container.innerHTML = `<div class="alert alert-danger mb-0">${this.escapeHtml(error.message || '加载评论失败')}</div>`;
         }
+    }
+
+    updateCommentCount(pagination) {
+        const totalComments = typeof pagination.total_comments === 'number'
+            ? pagination.total_comments
+            : pagination.total;
+        if (typeof totalComments !== 'number') return;
+        const countText = String(totalComments);
+        const heading = document.getElementById('commentCountValue');
+        const meta = document.getElementById('commentCountMeta');
+        if (heading) heading.textContent = countText;
+        if (meta) meta.textContent = countText;
     }
 
     renderComments(comments) {
@@ -154,6 +169,11 @@ class CommentSystem {
     }
 
     async submitComment() {
+        if (!this.isAuthenticated) {
+            window.location.href = window.communityLoginUrl || '/login';
+            return;
+        }
+
         const textarea = document.getElementById('commentContent');
         const content = (textarea?.value || '').trim();
         const parentId = document.getElementById('parentIdInput')?.value || '';
@@ -168,7 +188,8 @@ class CommentSystem {
         submitBtn.textContent = '发送中...';
 
         const formData = new FormData();
-        formData.append('note_id', this.noteId);
+        formData.append('target_type', this.targetType);
+        formData.append('target_id', this.targetId);
         formData.append('content', content);
         if (parentId) formData.append('parent_id', parentId);
 
@@ -189,6 +210,11 @@ class CommentSystem {
     }
 
     showReplyBox(commentId, username) {
+        if (!this.isAuthenticated) {
+            window.location.href = window.communityLoginUrl || '/login';
+            return;
+        }
+
         this.clearReplyBox();
         const form = document.getElementById('commentForm');
         if (!form) return;
@@ -220,6 +246,11 @@ class CommentSystem {
     }
 
     showEditBox(commentId, content) {
+        if (!this.isAuthenticated) {
+            window.location.href = window.communityLoginUrl || '/login';
+            return;
+        }
+
         const nextContent = window.prompt('编辑评论', content);
         if (!nextContent || nextContent.trim() === content) return;
         this.editComment(commentId, nextContent.trim());
@@ -239,6 +270,11 @@ class CommentSystem {
     }
 
     async deleteComment(commentId) {
+        if (!this.isAuthenticated) {
+            window.location.href = window.communityLoginUrl || '/login';
+            return;
+        }
+
         if (!window.confirm('确认删除这条评论吗？')) return;
         try {
             const response = await fetch(`/comment/${commentId}/delete`, { method: 'POST' });
@@ -251,6 +287,11 @@ class CommentSystem {
     }
 
     async likeComment(commentId, button) {
+        if (!this.isAuthenticated) {
+            window.location.href = window.communityLoginUrl || '/login';
+            return;
+        }
+
         try {
             const response = await fetch(`/comment/${commentId}/like`, { method: 'POST' });
             const data = await response.json();
@@ -278,8 +319,10 @@ class CommentSystem {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    const noteId = document.querySelector('[data-note-id]')?.dataset.noteId;
-    if (noteId) {
-        window.commentSystem = new CommentSystem(noteId);
+    const commentTarget = document.querySelector('[data-comment-target-id]');
+    const targetId = commentTarget?.dataset.commentTargetId || commentTarget?.dataset.noteId;
+    const targetType = commentTarget?.dataset.commentTargetType || (targetId ? 'note' : '');
+    if (targetId && targetType) {
+        window.commentSystem = new CommentSystem(targetType, targetId);
     }
 });

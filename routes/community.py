@@ -20,8 +20,12 @@ def _build_page_range(page: int, total_pages: int):
     return list(range(start, end + 1))
 
 
+def _is_authenticated_user():
+    auth_attr = getattr(current_user, 'is_authenticated', False)
+    return bool(auth_attr() if callable(auth_attr) else auth_attr)
+
+
 @community_bp.route('/')
-@login_required
 def index():
     """社区首页"""
     page = request.args.get('page', 1, type=int)
@@ -76,6 +80,7 @@ def index():
         cursor.execute(f"""
             SELECT v.id, v.title, v.description, v.thumbnail, v.platform, v.created_at,
                    v.is_manual_course, v.course_total_pages, v.course_completed_pages,
+                   COALESCE(v.view_count, 0) AS view_count,
                    COALESCE(NULLIF(u.nickname, ''), u.username) AS owner_name,
                    COALESCE(v.source_video_id, v.id) AS source_root_id,
                    (
@@ -83,7 +88,12 @@ def index():
                        FROM videos c
                        WHERE c.status = 'active'
                          AND c.source_video_id = COALESCE(v.source_video_id, v.id)
-                   ) AS clone_count
+                   ) AS clone_count,
+                   (
+                       SELECT COUNT(*)
+                       FROM comments cm
+                       WHERE cm.video_id = v.id
+                   ) AS comment_count
             FROM videos v
             JOIN users u ON u.id = v.user_id
             WHERE {' AND '.join(course_where)}
@@ -114,12 +124,12 @@ def index():
         course_total=course_total,
         total_pages=total_pages,
         page=page,
-        page_numbers=_build_page_range(page, total_pages)
+        page_numbers=_build_page_range(page, total_pages),
+        is_authenticated=_is_authenticated_user()
     )
 
 
 @community_bp.route('/note/<int:note_id>')
-@login_required
 def note_detail(note_id):
     """社区笔记详情"""
     db = get_db()
@@ -142,12 +152,17 @@ def note_detail(note_id):
         cursor.close()
         return redirect(url_for('community.index'))
 
-    cursor.execute("""
-        SELECT id
-        FROM favorites
-        WHERE user_id = %s AND note_id = %s AND type = 'note'
-    """, (current_user.id, note_id))
-    is_favorited = cursor.fetchone() is not None
+    is_authenticated = _is_authenticated_user()
+    current_user_id = current_user.id if is_authenticated else None
+
+    is_favorited = False
+    if is_authenticated:
+        cursor.execute("""
+            SELECT id
+            FROM favorites
+            WHERE user_id = %s AND note_id = %s AND type = 'note'
+        """, (current_user_id, note_id))
+        is_favorited = cursor.fetchone() is not None
 
     cursor.execute("UPDATE notes SET view_count = view_count + 1 WHERE id = %s", (note_id,))
     db.commit()
@@ -169,7 +184,95 @@ def note_detail(note_id):
         'community/note_detail.html',
         note=note,
         content=content,
-        is_favorited=is_favorited
+        is_favorited=is_favorited,
+        is_authenticated=is_authenticated,
+        current_user_id=current_user_id
+    )
+
+
+@community_bp.route('/course/<int:video_id>')
+def course_detail(video_id):
+    """社区公开课程详情"""
+    db = get_db()
+    cursor = db.cursor(MySQLdb.cursors.DictCursor)
+
+    cursor.execute("""
+        SELECT v.*, u.username, u.nickname, u.avatar,
+               b.title AS book_title, b.author AS book_author,
+               b.total_pages AS book_total_pages,
+               COALESCE(v.view_count, 0) AS view_count,
+               (
+                   SELECT COUNT(*)
+                   FROM comments cm
+                   WHERE cm.video_id = v.id
+               ) AS comment_count,
+               (
+                   SELECT COUNT(*)
+                   FROM videos c
+                   WHERE c.status = 'active'
+                     AND c.source_video_id = COALESCE(v.source_video_id, v.id)
+               ) AS clone_count
+        FROM videos v
+        JOIN users u ON u.id = v.user_id
+        LEFT JOIN books b ON b.id = v.book_id
+        WHERE v.id = %s
+          AND v.is_public = TRUE
+          AND v.status = 'active'
+    """, (video_id,))
+    course = cursor.fetchone()
+
+    if not course:
+        flash('课程不存在或未公开', 'danger')
+        cursor.close()
+        return redirect(url_for('community.index'))
+
+    cursor.execute("""
+        SELECT id, episode_number, title, duration, description
+        FROM video_episodes
+        WHERE video_id = %s
+        ORDER BY episode_number ASC
+    """, (video_id,))
+    episodes = cursor.fetchall()
+
+    is_authenticated = _is_authenticated_user()
+    current_user_id = current_user.id if is_authenticated else None
+    has_added = False
+    existing_video_id = None
+
+    if is_authenticated:
+        origin_id = course.get('source_video_id') or course['id']
+        cursor.execute("""
+            SELECT id
+            FROM videos
+            WHERE user_id = %s
+              AND status = 'active'
+              AND (id = %s OR source_video_id = %s)
+            LIMIT 1
+        """, (current_user_id, origin_id, origin_id))
+        existing = cursor.fetchone()
+        if existing:
+            has_added = True
+            existing_video_id = existing['id']
+
+    if not (is_authenticated and current_user_id == course['user_id']):
+        cursor.execute("""
+            UPDATE videos
+            SET view_count = view_count + 1
+            WHERE id = %s
+        """, (video_id,))
+        db.commit()
+        course['view_count'] = int(course.get('view_count') or 0) + 1
+
+    cursor.close()
+
+    return render_template(
+        'community/course_detail.html',
+        course=course,
+        episodes=episodes,
+        is_authenticated=is_authenticated,
+        current_user_id=current_user_id,
+        has_added=has_added,
+        existing_video_id=existing_video_id
     )
 
 
@@ -204,7 +307,6 @@ def like_note(note_id):
 
 
 @community_bp.route('/search')
-@login_required
 def search():
     keyword = (request.args.get('q') or '').strip()
     if not keyword:

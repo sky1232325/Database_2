@@ -24,3 +24,8 @@ downloads/
 static/uploads/
 static/thumbnails/
 logs/
+dist/
+docs/assets/screenshots/
+smart-learning-partner.tar
+*.tar
+*.zip

@@ -38,4 +38,15 @@ else:
     sys.exit(1)
 PY
 
+echo "Initializing application database schema..."
+
+python - <<'PY'
+from app import app, init_database_tables
+
+with app.app_context():
+    init_database_tables()
+
+print("Application database schema initialization completed.")
+PY
+
 exec "$@"

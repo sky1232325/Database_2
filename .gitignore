@@ -65,4 +65,8 @@ tmp/
 *.tmp
 test_*.html
 test_*.py
+tmp_*.html
+
+# Docker镜像打包文件
+*.tar
 

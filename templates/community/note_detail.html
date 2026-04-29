@@ -36,7 +36,7 @@
 {% endblock %}
 
 {% block content %}
-<div data-note-id="{{ note.id }}" style="display: none;"></div>
+<div data-comment-target-type="note" data-comment-target-id="{{ note.id }}" style="display: none;"></div>
 
 <div class="community-note-layout">
     <section class="d-grid gap-3">
@@ -59,7 +59,11 @@
         </div>
 
         <div class="glass-card community-note-card">
-            <h2 class="h5 mb-3">评论</h2>
+            <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
+                <h2 class="h5 mb-0">评论</h2>
+                <span class="small text-muted">共 <span id="commentCountValue">{{ note.comment_count or 0 }}</span> 条</span>
+            </div>
+            {% if is_authenticated %}
             <form id="commentForm" class="comment-form">
                 <textarea id="commentContent" class="form-control" rows="4" maxlength="500" placeholder="写下你的评论"></textarea>
                 <div class="d-flex justify-content-between align-items-center mt-3">
@@ -67,6 +71,12 @@
                     <button type="button" id="submitComment" class="btn btn-primary">发表评论</button>
                 </div>
             </form>
+            {% else %}
+            <div class="status-note d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <span>登录后可以评论、回复和点赞。</span>
+                <a class="btn btn-sm btn-primary" href="{{ url_for('auth.login', next=request.path) }}">登录</a>
+            </div>
+            {% endif %}
             <div id="commentsList" class="mt-4"></div>
             <div id="commentsPagination"></div>
         </div>
@@ -86,12 +96,12 @@
 
         <div class="community-side-card">
             <h3 class="h6 mb-3">数据</h3>
-            <div class="d-grid gap-2 small text-muted">
-                <div>浏览 {{ note.view_count or 0 }}</div>
-                <div>点赞 {{ note.like_count or 0 }}</div>
-                <div>评论 {{ note.comment_count or 0 }}</div>
+                <div class="d-grid gap-2 small text-muted">
+                    <div>浏览 {{ note.view_count or 0 }}</div>
+                    <div>点赞 <span id="noteLikeCount">{{ note.like_count or 0 }}</span></div>
+                    <div>评论 <span id="commentCountMeta">{{ note.comment_count or 0 }}</span></div>
+                </div>
             </div>
-        </div>
 
         <div class="community-side-card">
             <div class="d-grid gap-2">
@@ -110,9 +120,16 @@
 {% block extra_js %}
 <script src="{{ url_for('static', filename='js/comment.js') }}"></script>
 <script>
-window.currentUserId = {{ current_user.id }};
+window.currentUserId = {{ current_user_id|tojson }};
+window.isAuthenticated = {{ is_authenticated|tojson }};
+window.communityLoginUrl = {{ url_for('auth.login', next=request.path)|tojson }};
 
 async function toggleLike() {
+    if (!window.isAuthenticated) {
+        window.location.href = window.communityLoginUrl;
+        return;
+    }
+
     try {
         const response = await fetch(`/community/note/{{ note.id }}/like`, {
             method: 'POST',
@@ -138,6 +155,10 @@ async function toggleLike() {
             icon.classList.remove('bi-heart-fill');
             icon.classList.add('bi-heart');
             text.textContent = '点赞';
+        }
+        const noteLikeCount = document.getElementById('noteLikeCount');
+        if (noteLikeCount && typeof data.like_count !== 'undefined') {
+            noteLikeCount.textContent = data.like_count;
         }
     } catch (error) {
         alert(error.message || '操作失败');

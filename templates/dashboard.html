@@ -97,6 +97,7 @@
     .recommend-list {
         display: grid;
         gap: 1rem;
+        min-width: 0;
     }
 
     .today-grid {
@@ -172,6 +173,7 @@
         border-radius: 8px;
         color: var(--ink);
         background: rgba(255, 255, 255, 0.74);
+        min-width: 0;
     }
 
     .course-card:hover,
@@ -203,9 +205,30 @@
     .plan-item strong,
     .recommend-item strong {
         display: block;
+        max-width: 100%;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+    }
+
+    .workspace-grid > * ,
+    .side-stack > section,
+    .side-stack .card-body,
+    .recommend-list,
+    .plan-list,
+    .recommend-item,
+    .plan-item,
+    .section-head {
+        min-width: 0;
+    }
+
+    .recommend-item .small,
+    .plan-item .small {
+        display: block;
+        margin-top: 0.25rem;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+        line-height: 1.4;
     }
 
     .note-row {

@@ -94,6 +94,37 @@ docker compose --env-file .env.docker up -d --build
 docker compose --env-file .env.docker down
 ```
 
+## 直接打包镜像
+
+本地构建镜像：
+
+```bash
+docker build -t smart-learning-partner:latest .
+```
+
+导出镜像包：
+
+```bash
+docker save -o smart-learning-partner.tar smart-learning-partner:latest
+```
+
+服务器导入镜像：
+
+```bash
+docker load -i smart-learning-partner.tar
+```
+
+如果不想在服务器重新构建镜像，可以直接使用：
+
+```bash
+docker compose -f docker-compose.image.yml --env-file .env.docker up -d
+```
+
+## Docker 文档
+
+- [Docker 部署](docs/DOCKER_DEPLOY.md)
+- [宝塔 Docker 部署](docs/BAOTA_DOCKER_DEPLOY.md)
+
 ## 参赛材料
 
 提交材料建议统一放在：

@@ -131,6 +131,8 @@
                     <h3 class="h6 mb-2">{{ course.title }}</h3>
                     <p class="mb-3">{{ course.description[:120] if course.description else '公开课程，可直接添加到自己的课程列表。' }}</p>
                     <div class="community-actions small text-muted mb-3">
+                        <span><i class="bi bi-eye"></i> {{ course.view_count or 0 }}</span>
+                        <span><i class="bi bi-chat"></i> {{ course.comment_count or 0 }}</span>
                         <span>被添加 {{ course.clone_count or 0 }} 次</span>
                         {% if course.course_total_pages %}
                         <span>总页数 {{ course.course_total_pages }}</span>
@@ -138,6 +140,8 @@
                     </div>
                     <div class="community-actions">
                         <button class="btn btn-sm btn-primary" type="button" onclick="addSharedCourse({{ course.id }}, this)">添加到我的课程</button>
+                        <a class="btn btn-sm btn-outline-primary" href="{{ url_for('community.course_detail', video_id=course.id) }}#commentsList">去评论</a>
+                        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('community.course_detail', video_id=course.id) }}">查看详情</a>
                     </div>
                 </div>
             </article>
@@ -173,6 +177,10 @@
                     <span><i class="bi bi-heart"></i> {{ note.like_count or 0 }}</span>
                     <span><i class="bi bi-chat"></i> {{ note.comment_count or 0 }}</span>
                 </div>
+                <div class="community-actions mt-3">
+                    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('community.note_detail', note_id=note.id) }}#commentsList">去评论</a>
+                    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('community.note_detail', note_id=note.id) }}">查看详情</a>
+                </div>
             </article>
             {% else %}
             <div class="empty-panel">
@@ -207,7 +215,15 @@
 
 {% block extra_js %}
 <script>
+window.isAuthenticated = {{ is_authenticated|tojson }};
+window.communityLoginUrl = {{ url_for('auth.login', next=request.full_path if request.query_string else request.path)|tojson }};
+
 async function addSharedCourse(courseId, button) {
+    if (!window.isAuthenticated) {
+        window.location.href = window.communityLoginUrl;
+        return;
+    }
+
     const originalText = button.textContent;
     button.disabled = true;
     button.textContent = '添加中...';

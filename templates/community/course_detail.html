@@ -1,0 +1,280 @@
+{% extends "base.html" %}
+
+{% block title %}{{ course.title }} - 社区课程 - {{ app_name }}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/comment.css') }}">
+<style>
+    .community-course-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.65fr);
+        gap: 1rem;
+    }
+
+    .community-course-card,
+    .community-side-card {
+        padding: 1rem;
+    }
+
+    .community-side-card {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.84);
+    }
+
+    .course-hero {
+        display: grid;
+        grid-template-columns: 128px minmax(0, 1fr);
+        gap: 1rem;
+        align-items: start;
+    }
+
+    .course-cover {
+        width: 128px;
+        aspect-ratio: 1;
+        border-radius: 12px;
+        overflow: hidden;
+        display: grid;
+        place-items: center;
+        background: rgba(45, 114, 217, 0.12);
+    }
+
+    .course-cover img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    .course-stat-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+    }
+
+    .course-stat-box {
+        padding: 0.85rem 0.95rem;
+        border-radius: 10px;
+        background: rgba(238, 245, 255, 0.76);
+    }
+
+    .episode-list {
+        display: grid;
+        gap: 0.65rem;
+    }
+
+    .episode-item {
+        padding: 0.8rem 0.9rem;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.84);
+    }
+
+    @media (max-width: 980px) {
+        .community-course-layout {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    @media (max-width: 640px) {
+        .course-hero,
+        .course-stat-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .course-cover {
+            width: 100%;
+            max-width: 180px;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div data-comment-target-type="video" data-comment-target-id="{{ course.id }}" style="display: none;"></div>
+
+<div class="community-course-layout">
+    <section class="d-grid gap-3">
+        <div class="glass-card community-course-card">
+            <div class="course-hero">
+                <div class="course-cover">
+                    {% if course.thumbnail %}
+                    <img src="{{ course.thumbnail }}" alt="{{ course.title }}" referrerpolicy="no-referrer" loading="lazy" decoding="async">
+                    {% else %}
+                    <i class="bi bi-play-btn fs-1 text-primary"></i>
+                    {% endif %}
+                </div>
+                <div class="min-w-0">
+                    <div class="community-meta d-flex flex-wrap gap-2 align-items-center mb-2">
+                        <span class="section-chip"><i class="bi bi-collection-play"></i> 社区课程</span>
+                        <span class="badge text-bg-light">{{ course.platform or '课程' }}</span>
+                        <span class="badge text-bg-light">{{ course.nickname or course.username }}</span>
+                        {% if course.is_manual_course %}
+                        <span class="badge text-bg-light">手动课程</span>
+                        {% endif %}
+                    </div>
+                    <h1 class="h3 mb-2">{{ course.title }}</h1>
+                    {% if course.description %}
+                    <div class="status-note mb-3">{{ course.description }}</div>
+                    {% endif %}
+                    <div class="d-flex flex-wrap gap-2">
+                        {% if has_added and existing_video_id %}
+                        <a class="btn btn-primary btn-sm" href="{{ url_for('video.detail', video_id=existing_video_id) }}">进入我的课程</a>
+                        {% else %}
+                        <button class="btn btn-primary btn-sm" type="button" onclick="addSharedCourse({{ course.id }}, this)">添加到我的课程</button>
+                        {% endif %}
+                        <button class="btn btn-outline-primary btn-sm" type="button" onclick="shareCourse()">分享</button>
+                        <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('community.index') }}">返回社区</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="glass-card community-course-card">
+            <h2 class="h5 mb-3">课程信息</h2>
+            <div class="course-stat-grid">
+                <div class="course-stat-box">
+                    <div class="small text-muted">浏览</div>
+                    <div class="fs-5 fw-semibold">{{ course.view_count or 0 }}</div>
+                </div>
+                <div class="course-stat-box">
+                    <div class="small text-muted">评论</div>
+                    <div class="fs-5 fw-semibold" id="commentCountMeta">{{ course.comment_count or 0 }}</div>
+                </div>
+                <div class="course-stat-box">
+                    <div class="small text-muted">被添加</div>
+                    <div class="fs-5 fw-semibold">{{ course.clone_count or 0 }}</div>
+                </div>
+                <div class="course-stat-box">
+                    <div class="small text-muted">分页/集数</div>
+                    <div class="fs-5 fw-semibold">
+                        {% if course.is_series %}
+                        {{ course.total_episodes or episodes|length or 0 }} 集
+                        {% elif course.course_total_pages %}
+                        {{ course.course_total_pages }} 页
+                        {% else %}
+                        1
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="glass-card community-course-card">
+            <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
+                <h2 class="h5 mb-0">评论</h2>
+                <span class="small text-muted">共 <span id="commentCountValue">{{ course.comment_count or 0 }}</span> 条</span>
+            </div>
+            {% if is_authenticated %}
+            <form id="commentForm" class="comment-form">
+                <textarea id="commentContent" class="form-control" rows="4" maxlength="500" placeholder="写下你的评论"></textarea>
+                <div class="d-flex justify-content-between align-items-center mt-3">
+                    <small class="text-muted">500 字以内</small>
+                    <button type="button" id="submitComment" class="btn btn-primary">发表评论</button>
+                </div>
+            </form>
+            {% else %}
+            <div class="status-note d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <span>登录后可以评论、回复和点赞。</span>
+                <a class="btn btn-sm btn-primary" href="{{ url_for('auth.login', next=request.path) }}">登录</a>
+            </div>
+            {% endif %}
+            <div id="commentsList" class="mt-4"></div>
+            <div id="commentsPagination"></div>
+        </div>
+    </section>
+
+    <aside class="d-grid gap-3">
+        <div class="community-side-card">
+            <h3 class="h6 mb-3">上传者</h3>
+            <div class="d-flex align-items-center gap-3">
+                <img src="{{ course.avatar or url_for('static', filename='images/default-avatar.png') }}" alt="{{ course.nickname or course.username }}" class="rounded-circle" style="width: 56px; height: 56px; object-fit: cover;">
+                <div class="min-w-0">
+                    <div class="fw-semibold">{{ course.nickname or course.username }}</div>
+                    <div class="small text-muted">@{{ course.username }}</div>
+                </div>
+            </div>
+        </div>
+
+        {% if course.book_title %}
+        <div class="community-side-card">
+            <h3 class="h6 mb-3">关联书籍</h3>
+            <div class="fw-semibold">{{ course.book_title }}</div>
+            <div class="small text-muted mt-1">
+                {% if course.book_author %}作者：{{ course.book_author }}{% endif %}
+                {% if course.book_total_pages %}<span class="ms-2">总页数：{{ course.book_total_pages }}</span>{% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="community-side-card">
+            <h3 class="h6 mb-3">目录</h3>
+            <div class="episode-list">
+                {% if episodes %}
+                    {% for episode in episodes[:12] %}
+                    <div class="episode-item">
+                        <div class="fw-semibold small">
+                            {% if course.is_series %}第 {{ episode.episode_number }} 集{% else %}第 {{ episode.episode_number }} 节{% endif %}
+                            {% if episode.title %} · {{ episode.title }}{% endif %}
+                        </div>
+                        {% if episode.description %}
+                        <div class="small text-muted mt-1">{{ episode.description[:80] }}</div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                {% else %}
+                <div class="small text-muted">暂无目录信息</div>
+                {% endif %}
+            </div>
+        </div>
+    </aside>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/comment.js') }}"></script>
+<script>
+window.currentUserId = {{ current_user_id|tojson }};
+window.isAuthenticated = {{ is_authenticated|tojson }};
+window.communityLoginUrl = {{ url_for('auth.login', next=request.path)|tojson }};
+
+async function addSharedCourse(courseId, button) {
+    if (!window.isAuthenticated) {
+        window.location.href = window.communityLoginUrl;
+        return;
+    }
+
+    const originalText = button.textContent;
+    button.disabled = true;
+    button.textContent = '添加中...';
+    try {
+        const response = await fetch(`/community/course/${courseId}/add`, { method: 'POST' });
+        const data = await response.json();
+        if (!response.ok || !data.success) {
+            throw new Error(data.message || '添加失败');
+        }
+        button.textContent = '已添加';
+        if (data.redirect_url) {
+            button.outerHTML = `<a class="btn btn-primary btn-sm" href="${data.redirect_url}">进入我的课程</a>`;
+        }
+    } catch (error) {
+        button.disabled = false;
+        button.textContent = originalText;
+        alert(error.message || '添加失败');
+    }
+}
+
+function shareCourse() {
+    const url = window.location.href;
+    const title = {{ course.title|tojson }};
+    if (navigator.share) {
+        navigator.share({ title, url }).catch(() => {});
+        return;
+    }
+    navigator.clipboard.writeText(url).then(() => {
+        alert('链接已复制');
+    }).catch(() => {
+        alert(url);
+    });
+}
+</script>
+{% endblock %}

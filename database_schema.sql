@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS users (
     nickname VARCHAR(50) DEFAULT NULL COMMENT '昵称',
     avatar VARCHAR(500) DEFAULT NULL COMMENT '头像URL',
     bio TEXT DEFAULT NULL COMMENT '个人简介',
+    account_status VARCHAR(20) NOT NULL DEFAULT 'active' COMMENT '账号状态(active/banned)',
     level INT NOT NULL DEFAULT 1 COMMENT '等级',
     exp INT NOT NULL DEFAULT 0 COMMENT '经验值',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -54,6 +55,8 @@ CREATE TABLE IF NOT EXISTS videos (
     course_completed_pages INT NOT NULL DEFAULT 0 COMMENT '课程已完成页数',
     progress_updated_at DATETIME DEFAULT NULL COMMENT '页数进度更新时间',
     book_id INT DEFAULT NULL COMMENT '绑定书籍ID',
+    is_public BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否公开到社区',
+    source_video_id INT NULL COMMENT '来源课程ID(复制课程时记录)',
     status VARCHAR(20) DEFAULT 'active' COMMENT '状态(active/deleted)',
     view_count INT DEFAULT 0 COMMENT '观看次数',
     like_count INT DEFAULT 0 COMMENT '点赞数',
@@ -62,6 +65,8 @@ CREATE TABLE IF NOT EXISTS videos (
     INDEX idx_user_id (user_id),
     INDEX idx_platform (platform),
     INDEX idx_status (status),
+    INDEX idx_book_id (book_id),
+    INDEX idx_source_video_id (source_video_id),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='视频表';
 
@@ -109,17 +114,20 @@ CREATE TABLE IF NOT EXISTS notes (
 CREATE TABLE IF NOT EXISTS comments (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL COMMENT '用户ID',
-    note_id INT NOT NULL COMMENT '笔记ID',
+    note_id INT NULL COMMENT '笔记ID',
+    video_id INT NULL COMMENT '课程ID',
     content TEXT NOT NULL COMMENT '评论内容',
     parent_id INT DEFAULT NULL COMMENT '父评论ID(用于回复)',
     like_count INT DEFAULT 0 COMMENT '点赞数',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    INDEX idx_user_id (user_id),
-    INDEX idx_note_id (note_id),
-    INDEX idx_parent_id (parent_id),
+    INDEX idx_comments_user (user_id),
+    INDEX idx_comments_note (note_id),
+    INDEX idx_comments_video (video_id),
+    INDEX idx_comments_parent (parent_id),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE,
+    FOREIGN KEY (video_id) REFERENCES videos(id) ON DELETE CASCADE,
     FOREIGN KEY (parent_id) REFERENCES comments(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='评论表';
 
@@ -289,10 +297,12 @@ CREATE TABLE IF NOT EXISTS study_plans (
     progress DECIMAL(5,2) NOT NULL DEFAULT 0 COMMENT '进度百分比',
     status VARCHAR(20) NOT NULL DEFAULT 'active' COMMENT '状态(active/paused/completed)',
     completed_at TIMESTAMP NULL DEFAULT NULL COMMENT '完成时间',
+    course_id INT NULL COMMENT '关联课程ID',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_user_id (user_id),
     INDEX idx_status (status),
+    INDEX idx_course_id (course_id),
     INDEX idx_dates (start_date, end_date),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='学习计划表';
@@ -355,6 +365,10 @@ CREATE TABLE IF NOT EXISTS pomodoro_sessions (
     completed_at TIMESTAMP NULL DEFAULT NULL COMMENT '完成时间',
     interruption_count INT DEFAULT 0 COMMENT '中断次数',
     white_noise VARCHAR(50) COMMENT '白噪音类型',
+    timer_mode VARCHAR(20) NOT NULL DEFAULT 'countdown' COMMENT '计时模式(countdown/stopwatch)',
+    goal_type VARCHAR(20) NOT NULL DEFAULT 'normal' COMMENT '目标类型(normal/daily/total)',
+    goal_target_hours DECIMAL(8,2) NULL COMMENT '目标时长(小时)',
+    goal_deadline DATE NULL COMMENT '目标截止日期',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_user_id (user_id),
     INDEX idx_status (status),
@@ -781,13 +795,14 @@ CREATE TABLE IF NOT EXISTS assignment_submissions (
 -- 用户名: admin
 -- 密码: admin123
 -- ============================================
-INSERT INTO users (username, password, email, nickname, level, exp) 
+INSERT INTO users (username, password, email, nickname, account_status, level, exp)
 VALUES (
-    'admin', 
+    'admin',
     '$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewY5GyVpLJ8xqPK2',  -- admin123
-    'admin@example.com', 
-    '管理员', 
-    1, 
+    'admin@example.com',
+    '管理员',
+    'active',
+    1,
     0
 ) ON DUPLICATE KEY UPDATE username=username;
 

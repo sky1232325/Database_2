@@ -2,13 +2,76 @@
 评论系统路由
 支持评论、回复、点赞、删除、编辑等功能
 """
-from flask import Blueprint, request, jsonify, flash, redirect, url_for
+from flask import Blueprint, request, jsonify
 from flask_login import login_required, current_user
 from .utils import get_db
 from datetime import datetime
 import MySQLdb.cursors
 
 comment_bp = Blueprint('comment', __name__, url_prefix='/comment')
+
+
+def _is_authenticated_user():
+    auth_attr = getattr(current_user, 'is_authenticated', False)
+    return bool(auth_attr() if callable(auth_attr) else auth_attr)
+
+
+COMMENT_TARGETS = {
+    'note': {
+        'column': 'note_id',
+        'label': '笔记',
+        'public_query': "SELECT id FROM notes WHERE id = %s AND is_public = TRUE",
+    },
+    'video': {
+        'column': 'video_id',
+        'label': '课程',
+        'public_query': "SELECT id FROM videos WHERE id = %s AND is_public = TRUE AND status = 'active'",
+    },
+}
+
+
+def _get_target_type_and_id():
+    target_type = (request.form.get('target_type') or request.args.get('target_type') or '').strip().lower()
+    target_id = request.form.get('target_id', type=int) or request.args.get('target_id', type=int)
+
+    if not target_type:
+        legacy_note_id = request.form.get('note_id', type=int) or request.args.get('note_id', type=int)
+        legacy_video_id = request.form.get('video_id', type=int) or request.args.get('video_id', type=int)
+        if legacy_note_id:
+            return 'note', legacy_note_id
+        if legacy_video_id:
+            return 'video', legacy_video_id
+    return target_type, target_id
+
+
+def _get_target_config(target_type):
+    return COMMENT_TARGETS.get(target_type)
+
+
+def _validate_public_target(cursor, target_type, target_id):
+    config = _get_target_config(target_type)
+    if not config:
+        return False, '不支持的评论目标'
+    if not target_id:
+        return False, f'{config["label"]}ID不能为空'
+
+    cursor.execute(config['public_query'], (target_id,))
+    if not cursor.fetchone():
+        return False, f'{config["label"]}不存在或未公开'
+    return True, ''
+
+
+def _serialize_comment_timestamps(comment):
+    if comment.get('created_at') and hasattr(comment['created_at'], 'strftime'):
+        comment['created_at'] = comment['created_at'].strftime('%Y-%m-%d %H:%M:%S')
+    elif comment.get('created_at') is not None:
+        comment['created_at'] = str(comment['created_at'])
+
+    if comment.get('updated_at') and hasattr(comment['updated_at'], 'strftime'):
+        comment['updated_at'] = comment['updated_at'].strftime('%Y-%m-%d %H:%M:%S')
+    elif comment.get('updated_at') is not None:
+        comment['updated_at'] = str(comment['updated_at'])
+    return comment
 
 @comment_bp.route('/add', methods=['POST'])
 @login_required
@@ -21,53 +84,46 @@ def add():
         - parent_id: 父评论ID (可选,用于回复)
     """
     try:
-        note_id = request.form.get('note_id', type=int)
+        target_type, target_id = _get_target_type_and_id()
         content = request.form.get('content', '').strip()
         parent_id = request.form.get('parent_id', type=int)
-        
-        # 验证
-        if not note_id:
-            return jsonify({'success': False, 'message': '笔记ID不能为空'})
-        
+
         if not content:
             return jsonify({'success': False, 'message': '评论内容不能为空'})
-        
+
         if len(content) > 500:
             return jsonify({'success': False, 'message': '评论内容不能超过500字'})
-        
+
         db = get_db()
         cursor = db.cursor(MySQLdb.cursors.DictCursor)
-        
-        # 检查笔记是否存在且公开
-        cursor.execute("SELECT id, is_public FROM notes WHERE id = %s", (note_id,))
-        note = cursor.fetchone()
-        
-        if not note:
+
+        valid, message = _validate_public_target(cursor, target_type, target_id)
+        if not valid:
             cursor.close()
-            return jsonify({'success': False, 'message': '笔记不存在'})
-        
-        if not note['is_public']:
-            cursor.close()
-            return jsonify({'success': False, 'message': '该笔记未公开,不能评论'})
-        
-        # 如果是回复,检查父评论是否存在
+            return jsonify({'success': False, 'message': message})
+
+        config = _get_target_config(target_type)
+        target_column = config['column']
+
         if parent_id:
-            cursor.execute("SELECT id FROM comments WHERE id = %s AND note_id = %s", 
-                         (parent_id, note_id))
+            cursor.execute(
+                f"SELECT id FROM comments WHERE id = %s AND {target_column} = %s",
+                (parent_id, target_id)
+            )
             if not cursor.fetchone():
                 cursor.close()
                 return jsonify({'success': False, 'message': '父评论不存在'})
-        
-        # 插入评论
+
+        note_id = target_id if target_type == 'note' else None
+        video_id = target_id if target_type == 'video' else None
         cursor.execute("""
-            INSERT INTO comments (user_id, note_id, parent_id, content, created_at)
-            VALUES (%s, %s, %s, %s, %s)
-        """, (current_user.id, note_id, parent_id, content, datetime.now()))
-        
+            INSERT INTO comments (user_id, note_id, video_id, parent_id, content, created_at)
+            VALUES (%s, %s, %s, %s, %s, %s)
+        """, (current_user.id, note_id, video_id, parent_id, content, datetime.now()))
+
         comment_id = cursor.lastrowid
         db.commit()
-        
-        # 获取刚插入的评论信息
+
         cursor.execute("""
             SELECT c.*, u.username, u.nickname, u.avatar
             FROM comments c
@@ -77,7 +133,8 @@ def add():
         
         new_comment = cursor.fetchone()
         cursor.close()
-        
+        new_comment = _serialize_comment_timestamps(new_comment)
+
         return jsonify({
             'success': True,
             'message': '评论成功' if not parent_id else '回复成功',
@@ -87,11 +144,11 @@ def add():
                 'username': new_comment['username'],
                 'nickname': new_comment['nickname'],
                 'avatar': new_comment['avatar'],
-                'created_at': new_comment['created_at'].strftime('%Y-%m-%d %H:%M:%S'),
+                'created_at': new_comment['created_at'],
                 'like_count': new_comment['like_count']
             }
         })
-        
+
     except Exception as e:
         return jsonify({'success': False, 'message': f'评论失败: {str(e)}'})
 
@@ -254,42 +311,44 @@ def like(comment_id):
     except Exception as e:
         return jsonify({'success': False, 'message': f'操作失败: {str(e)}'})
 
-@comment_bp.route('/list/<int:note_id>')
-@login_required
-def list_comments(note_id):
+def _list_comments_by_target(target_type, target_id):
     """
-    获取笔记的所有评论(树形结构)
+    获取目标的所有评论(树形结构)
     支持分页
     """
     try:
         page = request.args.get('page', 1, type=int)
         per_page = request.args.get('per_page', 10, type=int)
         offset = (page - 1) * per_page
-        
+
         db = get_db()
         cursor = db.cursor(MySQLdb.cursors.DictCursor)
-        
-        # 获取顶级评论(parent_id为NULL)
+
+        valid, message = _validate_public_target(cursor, target_type, target_id)
+        if not valid:
+            cursor.close()
+            return jsonify({'success': False, 'message': message})
+
+        is_authenticated = _is_authenticated_user()
+        current_user_id = current_user.id if is_authenticated else None
+        config = _get_target_config(target_type)
+        target_column = config['column']
+
         cursor.execute("""
             SELECT c.*, u.username, u.nickname, u.avatar,
                    (SELECT COUNT(*) FROM comments WHERE parent_id = c.id) as reply_count
             FROM comments c
             JOIN users u ON c.user_id = u.id
-            WHERE c.note_id = %s AND c.parent_id IS NULL
+            WHERE c.{target_column} = %s AND c.parent_id IS NULL
             ORDER BY c.created_at DESC
             LIMIT %s OFFSET %s
-        """, (note_id, per_page, offset))
-        
+        """.format(target_column=target_column), (target_id, per_page, offset))
+
         top_comments = cursor.fetchall()
-        
-        # 获取每个顶级评论的回复
+
         comments_with_replies = []
         for comment in top_comments:
-            # 转换日期为字符串
-            if comment.get('created_at'):
-                comment['created_at'] = comment['created_at'].strftime('%Y-%m-%d %H:%M:%S') if hasattr(comment['created_at'], 'strftime') else str(comment['created_at'])
-            
-            # 获取该评论的所有回复
+            _serialize_comment_timestamps(comment)
             cursor.execute("""
                 SELECT c.*, u.username, u.nickname, u.avatar
                 FROM comments c
@@ -300,38 +359,42 @@ def list_comments(note_id):
             
             replies = cursor.fetchall()
             
-            # 检查当前用户是否点赞了这条评论
-            cursor.execute("""
-                SELECT id FROM comment_likes
-                WHERE user_id = %s AND comment_id = %s
-            """, (current_user.id, comment['id']))
-            
-            comment['liked_by_user'] = cursor.fetchone() is not None
-            comment['replies'] = []
-            
-            for reply in replies:
-                # 转换回复的日期
-                if reply.get('created_at'):
-                    reply['created_at'] = reply['created_at'].strftime('%Y-%m-%d %H:%M:%S') if hasattr(reply['created_at'], 'strftime') else str(reply['created_at'])
-                
+            comment['liked_by_user'] = False
+            if is_authenticated:
                 cursor.execute("""
                     SELECT id FROM comment_likes
                     WHERE user_id = %s AND comment_id = %s
-                """, (current_user.id, reply['id']))
-                reply['liked_by_user'] = cursor.fetchone() is not None
+                """, (current_user_id, comment['id']))
+                comment['liked_by_user'] = cursor.fetchone() is not None
+            comment['replies'] = []
+
+            for reply in replies:
+                _serialize_comment_timestamps(reply)
+                reply['liked_by_user'] = False
+                if is_authenticated:
+                    cursor.execute("""
+                        SELECT id FROM comment_likes
+                        WHERE user_id = %s AND comment_id = %s
+                    """, (current_user_id, reply['id']))
+                    reply['liked_by_user'] = cursor.fetchone() is not None
                 comment['replies'].append(reply)
-            
+
             comments_with_replies.append(comment)
-        
-        # 获取评论总数
+
         cursor.execute(
-            "SELECT COUNT(*) as total FROM comments WHERE note_id = %s AND parent_id IS NULL",
-            (note_id,)
+            f"SELECT COUNT(*) as total FROM comments WHERE {target_column} = %s AND parent_id IS NULL",
+            (target_id,)
         )
         total = cursor.fetchone()['total']
-        
+
+        cursor.execute(
+            f"SELECT COUNT(*) as total_comments FROM comments WHERE {target_column} = %s",
+            (target_id,)
+        )
+        total_comments = cursor.fetchone()['total_comments']
+
         cursor.close()
-        
+
         return jsonify({
             'success': True,
             'comments': comments_with_replies,
@@ -339,9 +402,22 @@ def list_comments(note_id):
                 'page': page,
                 'per_page': per_page,
                 'total': total,
+                'total_comments': total_comments,
+                'target_type': target_type,
+                'target_id': target_id,
                 'has_more': page * per_page < total
             }
         })
-        
+
     except Exception as e:
         return jsonify({'success': False, 'message': f'获取评论失败: {str(e)}'})
+
+
+@comment_bp.route('/list/<int:note_id>')
+def list_comments(note_id):
+    return _list_comments_by_target('note', note_id)
+
+
+@comment_bp.route('/list/<target_type>/<int:target_id>')
+def list_comments_by_type(target_type, target_id):
+    return _list_comments_by_target(target_type.strip().lower(), target_id)

@@ -1,14 +1,6 @@
-# Docker 部署指南
+# Docker 部署
 
-## 1. 准备 Docker 环境变量
-
-PowerShell:
-
-```powershell
-Copy-Item .env.docker.example .env.docker
-```
-
-或 Bash:
+## 1. 准备环境变量
 
 ```bash
 cp .env.docker.example .env.docker
@@ -20,7 +12,7 @@ cp .env.docker.example .env.docker
 - `DOCKER_MYSQL_ROOT_PASSWORD`
 - `DOCKER_MYSQL_PASSWORD`
 
-## 2. 启动服务
+## 2. 从源码构建并启动
 
 ```bash
 docker compose --env-file .env.docker up -d --build
@@ -30,19 +22,21 @@ docker compose --env-file .env.docker up -d --build
 
 - `db` 容器会初始化 MySQL 8
 - `database_schema.sql` 会自动导入
-- `web` 容器会等待数据库可连接后再启动 Gunicorn
+- `web` 容器会等待 MySQL 就绪后再启动 Gunicorn
 
 ## 3. 查看状态
 
 ```bash
 docker compose --env-file .env.docker ps
 docker compose --env-file .env.docker logs -f web
+docker compose --env-file .env.docker logs -f db
 ```
 
 默认访问地址：
 
-- 应用: `http://127.0.0.1:8080`
-- MySQL: 仅在 Docker 网络内提供给 Web 容器使用，默认不暴露到宿主机。
+```text
+http://127.0.0.1:8080
+```
 
 ## 4. 停止服务
 
@@ -50,17 +44,49 @@ docker compose --env-file .env.docker logs -f web
 docker compose --env-file .env.docker down
 ```
 
-如果要连数据库数据一起删除：
+如果需要连数据卷一起删除：
 
 ```bash
 docker compose --env-file .env.docker down -v
 ```
 
-## 5. 持久化目录
+## 5. 直接打包镜像
+
+本地构建镜像：
+
+```bash
+docker build -t smart-learning-partner:latest .
+```
+
+导出镜像：
+
+```bash
+docker save -o smart-learning-partner.tar smart-learning-partner:latest
+```
+
+服务器导入镜像：
+
+```bash
+docker load -i smart-learning-partner.tar
+```
+
+然后用预构建镜像启动：
+
+```bash
+docker compose -f docker-compose.image.yml --env-file .env.docker up -d
+```
+
+## 6. 持久化数据
 
 以下数据保存在 Docker volume 中：
 
-- `mysql_data`: MySQL 数据
-- `uploads_data`: 用户上传文件
-- `downloads_data`: 下载缓存文件
-- `thumbnails_data`: 视频缩略图
+- `mysql_data`
+- `uploads_data`
+- `downloads_data`
+- `thumbnails_data`
+
+## 7. 宝塔面板
+
+如果你要在宝塔面板里用 Docker 上线，直接看：
+
+- [宝塔 Docker 部署](BAOTA_DOCKER_DEPLOY.md)
